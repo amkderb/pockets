@@ -63,6 +63,13 @@ fun MoneyScreen(app: App) {
             for (c in catsUsed) PChip("${c.emoji} ${c.name}", fCat == c.id) { fCat = c.id }
         }
         Spacer(Modifier.height(6.dp))
+        val outSum = list.filter { it.kind == "expense" }.sumOf { it.amount }
+        val inSum = list.filter { it.kind == "income" }.sumOf { it.amount }
+        Text(
+            "${list.size} shown · spent " + app.moneyAbs(outSum) + " · in " + app.moneyAbs(inSum),
+            color = C.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
         if (list.isEmpty()) {
             PCard { Text("No transactions match", color = C.Muted, fontSize = 14.sp) }
         }

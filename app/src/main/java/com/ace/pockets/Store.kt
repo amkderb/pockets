@@ -40,6 +40,26 @@ fun last6Months(): List<String> {
 }
 fun plainNum(v: Double): String = if (Math.abs(v - Math.round(v).toDouble()) < 0.005) Math.round(v).toString() else String.format(Locale.US, "%.2f", v)
 fun parseAmt(s: String): Double = s.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+fun yesterday(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis() - 86400000L))
+fun validDate(s: String): Boolean {
+    val t = s.trim()
+    if (!Regex("\\d{4}-\\d{2}-\\d{2}").matches(t)) return false
+    return try {
+        val f = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        f.isLenient = false
+        f.parse(t) != null
+    } catch (_: Throwable) { false }
+}
+fun daysUntil(date: String): Long? {
+    val t = date.trim()
+    if (!validDate(t)) return null
+    return try {
+        val f = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val d = f.parse(t) ?: return null
+        val start = f.parse(today()) ?: return null
+        Math.round((d.time - start.time) / 86400000.0)
+    } catch (_: Throwable) { null }
+}
 
 class App(ctx: Context) {
     private val appCtx: Context = ctx.applicationContext
@@ -62,6 +82,7 @@ class App(ctx: Context) {
     private fun save() { prefs.edit().putString("state", stateJson(st).toString()).apply() }
     fun bump() { rev = rev + 1; save() }
 
+    // ---------- formatting ----------
     fun cur(): String = if (st.currency.isBlank()) "EGP" else st.currency
     fun fmt(v: Double): String {
         val a = Math.abs(v)
@@ -70,15 +91,25 @@ class App(ctx: Context) {
     fun money(v: Double): String = (if (v < 0) "-" else "") + cur() + " " + fmt(v)
     fun moneyAbs(v: Double): String = cur() + " " + fmt(v)
 
+    // ---------- totals ----------
     fun balance(): Double = st.txns.sumOf { if (it.kind == "income") it.amount else -it.amount }
     fun spentIn(key: String): Double = st.txns.filter { it.kind == "expense" && it.date.startsWith(key) }.sumOf { it.amount }
     fun incomeIn(key: String): Double = st.txns.filter { it.kind == "income" && it.date.startsWith(key) }.sumOf { it.amount }
     fun spentCat(catId: Long, key: String): Double = st.txns.filter { it.kind == "expense" && it.catId == catId && it.date.startsWith(key) }.sumOf { it.amount }
+    fun totalBudget(): Double = st.cats.filter { !it.income && it.budget > 0.0 }.sumOf { it.budget }
+    fun spentThisWeek(): Double {
+        val cal = Calendar.getInstance()
+        while (cal.get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY) cal.add(Calendar.DAY_OF_MONTH, -1)
+        val from = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        val to = today()
+        return st.txns.filter { it.kind == "expense" && it.date >= from && it.date <= to }.sumOf { it.amount }
+    }
     fun cat(id: Long): Cat? = st.cats.firstOrNull { it.id == id }
     fun catLabel(id: Long): String = cat(id)?.name ?: "Other"
     fun catEmoji(id: Long): String = cat(id)?.emoji ?: "📦"
     fun catColorOf(id: Long): String = cat(id)?.color ?: "#8CA3BF"
 
+    // ---------- transactions ----------
     fun addTxn(kind: String, amount: Double, catId: Long, note: String, date: String) {
         st.txns.add(Txn(st.nextId++, kind, amount, catId, note, date.ifBlank { today() }))
         bump()
@@ -97,6 +128,7 @@ class App(ctx: Context) {
         bump()
     }
 
+    // ---------- categories ----------
     fun seedCats() {
         if (st.cats.isNotEmpty()) return
         st.cats.add(Cat(st.nextId++, "Food", "🍔", "#F4C95D", 0.0, false))
@@ -129,6 +161,7 @@ class App(ctx: Context) {
         bump()
     }
 
+    // ---------- debts ----------
     fun addDebt(person: String, dir: String, amount: Double, note: String, date: String) {
         st.debts.add(Debt(st.nextId++, person.trim(), dir, amount, 0.0, note, date.ifBlank { today() }))
         bump()
@@ -141,6 +174,11 @@ class App(ctx: Context) {
         if (p <= 0.0) return
         d.paid += p
         st.pays.add(Pay(st.nextId++, d.id, d.person, p, today()))
+        bump()
+    }
+    fun deleteDebt(debtId: Long) {
+        st.debts.removeAll { it.id == debtId }
+        st.pays.removeAll { it.debtId == debtId }
         bump()
     }
     fun settleDebt(debtId: Long) {
@@ -162,6 +200,7 @@ class App(ctx: Context) {
         return m.map { it.key to it.value }
     }
 
+    // ---------- goals ----------
     fun addGoal(name: String, target: Double, deadline: String) {
         st.goals.add(Goal(st.nextId++, name, target, 0.0, deadline))
         bump()
@@ -171,11 +210,19 @@ class App(ctx: Context) {
         g.saved += amount
         bump()
     }
+    fun updateGoal(id: Long, name: String, target: Double, deadline: String) {
+        val g = st.goals.firstOrNull { it.id == id } ?: return
+        g.name = name
+        g.target = target
+        g.deadline = deadline
+        bump()
+    }
     fun deleteGoal(id: Long) {
         st.goals.removeAll { it.id == id }
         bump()
     }
 
+    // ---------- profile and allowance ----------
     fun finishOnboarding(name: String, currency: String, allowance: Double) {
         st.onboarded = true
         st.name = name
@@ -203,6 +250,16 @@ class App(ctx: Context) {
         processRecurring()
         bump()
     }
+    fun addAllowanceNow(): Boolean {
+        if (!st.onboarded || st.allowanceAmount <= 0.0) return false
+        val now = Calendar.getInstance()
+        val mk = String.format(Locale.US, "%04d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
+        val incCat = st.cats.firstOrNull { it.income }?.id ?: st.cats.firstOrNull()?.id ?: -1L
+        st.txns.add(Txn(st.nextId++, "income", st.allowanceAmount, incCat, "Monthly allowance", today()))
+        st.lastAllowanceMonth = mk
+        bump()
+        return true
+    }
     fun setAllowanceEnabled(on: Boolean) {
         st.allowanceEnabled = on
         if (on) processRecurring()
@@ -224,14 +281,13 @@ class App(ctx: Context) {
         bump()
     }
 
-    fun exportBackup(): String {
-        val json = stateJson(st).toString(2)
-        val name = "pockets-backup.json"
+    // ---------- backup ----------
+    private fun saveDownload(name: String, mime: String, text: String): String {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues()
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                values.put(MediaStore.MediaColumns.MIME_TYPE, mime)
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Pockets")
                 val resolver = appCtx.contentResolver
                 try {
@@ -242,19 +298,31 @@ class App(ctx: Context) {
                     )
                 } catch (_: Throwable) {}
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: return "Could not create the backup file"
-                resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+                    ?: return "Could not create the file"
+                resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
                 "Download/Pockets/$name"
             } else {
                 val dir = File(appCtx.getExternalFilesDir(null), "Pockets")
                 dir.mkdirs()
                 val f = File(dir, name)
-                f.writeText(json)
+                f.writeText(text)
                 f.absolutePath
             }
         } catch (e: Exception) {
             "Export failed: ${e.message}"
         }
+    }
+    fun exportBackup(): String = saveDownload("pockets-backup.json", "application/json", stateJson(st).toString(2))
+    fun exportCsv(): String {
+        val sb = StringBuilder()
+        sb.append("date,type,category,amount,note\n")
+        val sorted = st.txns.sortedBy { it.date + String.format(Locale.US, "%06d", it.id) }
+        for (t in sorted) {
+            val raw = t.note
+            val note = if (raw.contains(',') || raw.contains('"') || raw.contains('\n')) "\"" + raw.replace("\"", "\"\"") + "\"" else raw
+            sb.append(t.date).append(',').append(t.kind).append(',').append(catLabel(t.catId)).append(',').append(plainNum(t.amount)).append(',').append(note).append('\n')
+        }
+        return saveDownload("pockets-transactions.csv", "text/csv", sb.toString())
     }
 
     fun importBackup(): Boolean {

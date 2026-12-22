@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 fun GoalsScreen(app: App) {
     val rev = app.rev
     var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Goal?>(null) }
     var addingTo by remember { mutableStateOf<Goal?>(null) }
     var deleting by remember { mutableStateOf<Goal?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
@@ -48,15 +49,21 @@ fun GoalsScreen(app: App) {
                     Column(Modifier.weight(1f)) {
                         Text(g.name, color = C.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text(app.moneyAbs(g.saved) + " of " + app.moneyAbs(g.target), color = C.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        if (g.deadline.isNotBlank()) Text("By " + g.deadline, color = C.Muted, fontSize = 11.sp)
+                        if (g.deadline.isNotBlank()) {
+                            val dl = daysUntil(g.deadline)
+                            val tail = if (dl != null && dl >= 0) " · $dl days left" else ""
+                            Text("By " + g.deadline + tail, color = C.Muted, fontSize = 11.sp)
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 PProgress(frac, C.Emerald)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    PButton("ADD MONEY", C.Emerald, C.Ink, Modifier.weight(1f)) { addingTo = g }
-                    Spacer(Modifier.width(8.dp))
+                    PButton("ADD MONEY", C.Emerald, C.Ink, Modifier.weight(1.2f)) { addingTo = g }
+                    Spacer(Modifier.width(6.dp))
+                    PGhostButton("EDIT", C.Gold, Modifier.weight(0.8f)) { editing = g }
+                    Spacer(Modifier.width(6.dp))
                     PGhostButton("DELETE", C.Danger, Modifier.weight(1f)) { deleting = g }
                 }
             }
@@ -64,7 +71,9 @@ fun GoalsScreen(app: App) {
         }
         Spacer(Modifier.height(20.dp))
     }
-    if (adding) GoalDialog(app) { adding = false }
+    if (adding) GoalDialog(app, null) { adding = false }
+    val ed = editing
+    if (ed != null) GoalDialog(app, ed) { editing = null }
     val g = addingTo
     if (g != null) AddMoneyDialog(app, g) { addingTo = null }
     val d = deleting

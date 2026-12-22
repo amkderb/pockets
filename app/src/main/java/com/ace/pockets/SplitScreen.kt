@@ -48,6 +48,8 @@ fun SplitScreen(app: App, onBack: () -> Unit) {
     val grand = tot * (1.0 + tipPct / 100.0)
     val n = people.size
     val evenShare = if (n > 0) grand / n else 0.0
+    val assigned = if (mode == "custom") people.sumOf { parseAmt(custom[it] ?: "") } else 0.0
+    val leftToAssign = grand - assigned
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SubHeader("SPLIT BILL", onBack)
@@ -113,10 +115,19 @@ fun SplitScreen(app: App, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(6.dp))
             }
+            if (mode == "custom" && n > 0 && grand > 0.0) {
+                Text(
+                    if (leftToAssign >= -0.005) "LEFT TO ASSIGN " + app.moneyAbs(leftToAssign) else "OVER BY " + app.moneyAbs(-leftToAssign),
+                    color = if (leftToAssign >= -0.005) C.Gold else C.Danger, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             Spacer(Modifier.height(6.dp))
             PButton("SAVE AS OWED", C.Gold, C.Ink, Modifier.fillMaxWidth()) {
                 if (n == 0 || grand <= 0.0) {
                     msg = "Add a total and at least one person"
+                } else if (mode == "custom" && Math.abs(leftToAssign) > 0.005) {
+                    msg = "Custom amounts must add up to " + app.moneyAbs(grand)
                 } else {
                     var saved = 0
                     val parts = ArrayList<String>()

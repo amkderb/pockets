@@ -1,6 +1,8 @@
 package com.ace.pockets
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +36,7 @@ fun MoreScreen(app: App, onOpenSub: (String) -> Unit) {
     val rev = app.rev
     val ctx = LocalContext.current
     var setupAllow by remember { mutableStateOf(false) }
+    var allowMsg by remember { mutableStateOf("") }
     var backupMsg by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
         Text("POCKETS", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 12.dp))
@@ -86,7 +91,14 @@ fun MoreScreen(app: App, onOpenSub: (String) -> Unit) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            PGhostButton("SET UP ALLOWANCE", C.Gold, Modifier.fillMaxWidth()) { setupAllow = true }
+            Row(Modifier.fillMaxWidth()) {
+                PGhostButton("SET UP ALLOWANCE", C.Gold, Modifier.weight(1f)) { setupAllow = true }
+                Spacer(Modifier.width(8.dp))
+                PGhostButton("ADD NOW", C.Mint, Modifier.weight(1f)) {
+                    allowMsg = if (app.addAllowanceNow()) "Allowance added" else "Set up the allowance first"
+                }
+            }
+            if (allowMsg.isNotEmpty()) Text(allowMsg, color = C.Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(8.dp))
 
@@ -101,6 +113,8 @@ fun MoreScreen(app: App, onOpenSub: (String) -> Unit) {
                     backupMsg = if (app.importBackup()) "Backup restored" else "No valid backup found"
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            PGhostButton("EXPORT CSV", C.Mint, Modifier.fillMaxWidth()) { backupMsg = "CSV saved to " + app.exportCsv() }
             if (backupMsg.isNotEmpty()) Text(backupMsg, color = C.Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(8.dp))

@@ -35,8 +35,9 @@ fun OweScreen(app: App) {
     val rev = app.rev
     var adding by remember { mutableStateOf(false) }
     var person by remember { mutableStateOf("") }
-    val owesMe = app.peopleTotals("owes_me")
-    val iOwe = app.peopleTotals("i_owe")
+    var q by remember { mutableStateOf("") }
+    val owesMe = app.peopleTotals("owes_me").filter { q.isBlank() || it.first.contains(q.trim(), true) }
+    val iOwe = app.peopleTotals("i_owe").filter { q.isBlank() || it.first.contains(q.trim(), true) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
         Text("OWE & OWING", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(8.dp))
@@ -53,7 +54,9 @@ fun OweScreen(app: App) {
         }
         Spacer(Modifier.height(10.dp))
         PButton("+ NEW DEBT", C.Gold, C.Ink, Modifier.fillMaxWidth()) { adding = true }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+        PField(q, { q = it }, "Search people")
+        Spacer(Modifier.height(4.dp))
         if (app.st.debts.isEmpty()) {
             PCard {
                 Text("No debts yet", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -99,3 +102,4 @@ fun PersonRow(name: String, total: String, dir: String, onClick: () -> Unit) {
         Text(total, color = if (dir == "owes_me") C.Gold else C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
+

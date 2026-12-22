@@ -259,6 +259,8 @@ check "expense amount field" "Amount" "$OUT/03-add-expense.xml"
 check "expense category food" "Food" "$OUT/03-add-expense.xml"
 check "expense note field" "Note" "$OUT/03-add-expense.xml"
 check "expense save button" "SAVE" "$OUT/03-add-expense.xml"
+check "expense date today chip" "TODAY" "$OUT/03-add-expense.xml"
+check "expense date yesterday chip" "YESTERDAY" "$OUT/03-add-expense.xml"
 tap_text "Amount" exact || true
 sleep 1
 adb shell input text "150" || true
@@ -371,6 +373,7 @@ check "money shows lunch" "Lunch" "$OUT/06-money.xml"
 check "money shows gift" "Gift" "$OUT/06-money.xml"
 check "money gift amount" "+EGP 500" "$OUT/06-money.xml"
 check "money expense amount" "-EGP 150" "$OUT/06-money.xml"
+check "money summary count" "4 shown" "$OUT/06-money.xml"
 
 # search
 tap_text "Search notes or categories" exact || true
@@ -381,6 +384,7 @@ kb_off
 sleep 1
 dump_ui 06b-search
 check "money search finds lunch" "Lunch" "$OUT/06b-search.xml"
+check "money search summary" "1 shown" "$OUT/06b-search.xml"
 absent "money search hides gift" 'text="Gift"' "$OUT/06b-search.xml"
 clear_field "Lunch" 8
 sleep 1
@@ -508,6 +512,10 @@ tap_text "HOME" exact || true
 sleep 2
 dump_ui 12-home-over
 check "home over budget banner" "OVER BUDGET" "$OUT/12-home-over.xml"
+check "home weekly spend line" "THIS WEEK" "$OUT/12-home-over.xml"
+check "home monthly budget card" "MONTHLY BUDGET" "$OUT/12-home-over.xml"
+check "home budget total line" "EGP 190 of EGP 150" "$OUT/12-home-over.xml"
+check "home budget over by" "OVER BY EGP 40" "$OUT/12-home-over.xml"
 
 # ---------- 6. goals ----------
 tap_text "GOALS" exact || true
@@ -561,6 +569,20 @@ shot 15b-goal-funded 1
 dump_ui 15b-goal-funded
 check "goal saved 200" "EGP 200 of EGP 1,000" "$OUT/15b-goal-funded.xml"
 check "goal progress 20" "20%" "$OUT/15b-goal-funded.xml"
+check "goal days left" "days left" "$OUT/15b-goal-funded.xml"
+tap_text "EDIT" exact || true
+sleep 1
+dump_ui 15c-goal-edit
+check "goal edit title" "EDIT GOAL" "$OUT/15c-goal-edit.xml"
+clear_field "1000" 6
+adb shell input text "1200" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 15d-goal-edited
+check "goal edited target" "EGP 200 of EGP 1,200" "$OUT/15d-goal-edited.xml"
 
 # ---------- 7. owe / owing ----------
 tap_text "OWE" exact || true
@@ -624,6 +646,19 @@ shot 17c-owe-list 1
 dump_ui 17c-owe-list
 check "sara listed" "Sara" "$OUT/17c-owe-list.xml"
 check "i owe 50" "EGP 50" "$OUT/17c-owe-list.xml"
+tap_text "Search people" exact || true
+sleep 1
+adb shell input text "Sara" || true
+sleep 1
+kb_off
+sleep 1
+dump_ui 17d-owe-search
+check "owe search finds sara" "Sara" "$OUT/17d-owe-search.xml"
+absent "owe search hides ali" 'text="Ali"' "$OUT/17d-owe-search.xml"
+clear_field "Sara" 6
+sleep 1
+kb_off
+sleep 1
 
 tap_text "Ali" exact || true
 sleep 1
@@ -657,6 +692,22 @@ sleep 2
 dump_ui 18e-owe-after
 check "owed to me zero" "EGP 0" "$OUT/18e-owe-after.xml"
 absent "ali removed from active" 'text="Ali"' "$OUT/18e-owe-after.xml"
+tap_text "Sara" exact || true
+sleep 1
+dump_ui 18f-person-sara
+check "person delete debt button" "DELETE DEBT" "$OUT/18f-person-sara.xml"
+tap_text "DELETE DEBT" exact || true
+sleep 1
+dump_ui 18g-delete-debt-confirm
+check "delete debt confirm" "DELETE THIS DEBT?" "$OUT/18g-delete-debt-confirm.xml"
+tap_text "CONFIRM DELETE" exact || true
+sleep 2
+dump_ui 18h-debt-deleted
+check "sara debt deleted settled" "All settled up." "$OUT/18h-debt-deleted.xml"
+tap_text "CLOSE" exact || true
+sleep 2
+dump_ui 18i-owe-after-delete
+check "sara removed from owe" "You don't owe anyone right now." "$OUT/18i-owe-after-delete.xml"
 
 # ---------- 8. split bill ----------
 tap_text "MORE" exact || true
@@ -713,6 +764,17 @@ tap_text "CUSTOM" exact || true
 sleep 2
 dump_ui 20b-split-custom
 check "split custom amount label" "Custom amount" "$OUT/20b-split-custom.xml"
+check "split left to assign" "LEFT TO ASSIGN EGP 110" "$OUT/20b-split-custom.xml"
+tap_scroll "SAVE AS OWED" 4 || true
+sleep 1
+tap_text "SAVE AS OWED" exact || true
+sleep 2
+dump_ui 20b2-split-custom-error
+check "split custom validation" "Custom amounts must add up to EGP 110" "$OUT/20b2-split-custom-error.xml"
+scroll_up
+sleep 1
+scroll_up
+sleep 1
 tap_text "EVEN" exact || true
 sleep 1
 tap_scroll "SAVE AS OWED" 4 || true
@@ -747,6 +809,10 @@ tap_text "SAVE" exact || true
 sleep 2
 dump_ui 24-allowance-on
 check "allowance on line" "EGP 200 every month on day 1" "$OUT/24-allowance-on.xml"
+tap_text "ADD NOW" exact || true
+sleep 2
+dump_ui 24b-allowance-now
+check "allowance add now message" "Allowance added" "$OUT/24b-allowance-now.xml"
 
 # ---------- 10. backup export ----------
 tap_scroll "EXPORT BACKUP" 4 || true
@@ -755,6 +821,12 @@ adb shell ls /sdcard/Download/Pockets 2>/dev/null | tr -d '\r' > "$OUT/export_ls
 if grep -qi "pockets-backup.json" "$OUT/export_ls.txt"; then echo "backup file exported: YES" >> "$OUT/checks.txt"; else echo "backup file exported: NO" >> "$OUT/checks.txt"; fi
 dump_ui 26-backup
 check "backup exported message" "Exported to Download/Pockets/pockets-backup.json" "$OUT/26-backup.xml"
+tap_text "EXPORT CSV" exact || true
+sleep 2
+adb shell ls /sdcard/Download/Pockets 2>/dev/null | tr -d '\r' > "$OUT/export_csv_ls.txt" || true
+if grep -qi "pockets-transactions.csv" "$OUT/export_csv_ls.txt"; then echo "csv file exported: YES" >> "$OUT/checks.txt"; else echo "csv file exported: NO" >> "$OUT/checks.txt"; fi
+dump_ui 26b-csv
+check "csv exported message" "CSV saved to Download/Pockets/pockets-transactions.csv" "$OUT/26b-csv.xml"
 
 # allowance txn landed in money
 tap_text "MONEY" exact || true
@@ -778,7 +850,7 @@ sleep 1
 dump_ui 27b-settings-data
 check "settings data card" "DATA" "$OUT/27b-settings-data.xml"
 check "settings clear data button" "CLEAR ALL DATA" "$OUT/27b-settings-data.xml"
-check "settings version" "POCKETS v1.0" "$OUT/27b-settings-data.xml"
+check "settings version" "POCKETS v1.1" "$OUT/27b-settings-data.xml"
 tap_text "CLEAR ALL DATA" exact || true
 sleep 1
 dump_ui 28-clear-confirm
@@ -811,7 +883,7 @@ tap_text "HOME" exact || true
 sleep 2
 shot 32-home-restored 1
 dump_ui 32-home-restored
-check "restored balance 510" "EGP 510" "$OUT/32-home-restored.xml"
+check "restored balance 710" "EGP 710" "$OUT/32-home-restored.xml"
 check "restored spent 190" "EGP 190" "$OUT/32-home-restored.xml"
 
 # ---------- logs ----------

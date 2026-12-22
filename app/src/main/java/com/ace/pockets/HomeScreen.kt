@@ -61,6 +61,11 @@ fun HomeScreen(app: App, onOpenMore: () -> Unit) {
                     Text(app.moneyAbs(earned), color = C.Mint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("THIS WEEK", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(app.moneyAbs(app.spentThisWeek()), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
                 PButton("+ EXPENSE", C.Gold, C.Ink, Modifier.weight(1f)) { addKind = "expense" }
@@ -81,6 +86,24 @@ fun HomeScreen(app: App, onOpenMore: () -> Unit) {
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
+            }
+        }
+
+        val budgetTotal = app.totalBudget()
+        if (budgetTotal > 0.0) {
+            val left = budgetTotal - spent
+            Spacer(Modifier.height(10.dp))
+            PCard(accent = if (left < 0.0) C.Danger else C.Emerald) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("MONTHLY BUDGET", color = C.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+                    Text(app.moneyAbs(budgetTotal), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(app.moneyAbs(spent) + " of " + app.moneyAbs(budgetTotal), color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Spacer(Modifier.height(6.dp))
+                PProgress((spent / budgetTotal).toFloat(), if (left < 0.0) C.Danger else C.Emerald)
+                Spacer(Modifier.height(4.dp))
+                Text(if (left < 0.0) "OVER BY " + app.moneyAbs(-left) else "LEFT " + app.moneyAbs(left), color = if (left < 0.0) C.Danger else C.Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
 

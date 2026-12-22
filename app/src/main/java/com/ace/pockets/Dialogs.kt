@@ -54,6 +54,10 @@ fun TxDialog(app: App, existing: Txn?, kind0: String, onClose: () -> Unit) {
         PField(note, { note = it }, "Note")
         FieldLabel("DATE")
         PField(date, { date = it }, "YYYY-MM-DD")
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            PChip("TODAY", date.trim() == today()) { date = today() }
+            PChip("YESTERDAY", date.trim() == yesterday()) { date = yesterday() }
+        }
         if (err.isNotEmpty()) Text(err, color = C.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         if (confirmDel) {
@@ -70,10 +74,12 @@ fun TxDialog(app: App, existing: Txn?, kind0: String, onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth()) {
                 PButton("SAVE", C.Emerald, C.Ink, Modifier.weight(1f)) {
                     val amt = parseAmt(amount)
+                    val dt = date.trim()
                     if (amt <= 0.0) {
                         err = "Enter an amount bigger than 0"
+                    } else if (!validDate(dt)) {
+                        err = "Use a date like 2026-12-22"
                     } else {
-                        val dt = if (date.trim().length >= 8) date.trim() else today()
                         if (existing == null) app.addTxn(kind, amt, catId, note.trim(), dt)
                         else app.updateTxn(existing.id, kind, amt, catId, note.trim(), dt)
                         onClose()
@@ -220,6 +226,7 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
     var payFor by remember { mutableStateOf(-1L) }
     var payAmt by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
+    var confirmDel by remember { mutableStateOf(-1L) }
     val debts = app.st.debts.filter { it.person == person }
     val active = debts.filter { app.remaining(it) > 0.004 }
     val pays = app.st.pays.filter { it.person == person }
@@ -273,6 +280,20 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
                         PGhostButton("SETTLE UP", C.Gold, Modifier.weight(1f)) { app.settleDebt(d.id) }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                if (confirmDel == d.id) {
+                    Text("DELETE THIS DEBT?", color = C.Danger, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        PButton("CONFIRM DELETE", C.Danger, C.Text, Modifier.weight(1f)) {
+                            app.deleteDebt(d.id)
+                            confirmDel = -1L
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        PGhostButton("CANCEL", C.Text, Modifier.weight(1f)) { confirmDel = -1L }
+                    }
+                } else {
+                    PGhostButton("DELETE DEBT", C.Danger, Modifier.fillMaxWidth()) { confirmDel = d.id }
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -294,12 +315,12 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
 }
 
 @Composable
-fun GoalDialog(app: App, onClose: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var deadline by remember { mutableStateOf("") }
+fun GoalDialog(app: App, existing: Goal? = null, onClose: () -> Unit) {
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var target by remember { mutableStateOf(existing?.let { plainNum(it.target) } ?: "") }
+    var deadline by remember { mutableStateOf(existing?.deadline ?: "") }
     var err by remember { mutableStateOf("") }
-    PDialog("NEW GOAL", onClose) {
+    PDialog(if (existing == null) "NEW GOAL" else "EDIT GOAL", onClose) {
         FieldLabel("GOAL NAME")
         PField(name, { name = it }, "Goal name")
         FieldLabel("TARGET AMOUNT")
@@ -316,7 +337,8 @@ fun GoalDialog(app: App, onClose: () -> Unit) {
                 } else if (t <= 0.0) {
                     err = "Enter a target bigger than 0"
                 } else {
-                    app.addGoal(name.trim(), t, deadline.trim())
+                    if (existing == null) app.addGoal(name.trim(), t, deadline.trim())
+                    else app.updateGoal(existing.id, name.trim(), t, deadline.trim())
                     onClose()
                 }
             }
