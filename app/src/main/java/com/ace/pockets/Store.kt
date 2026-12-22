@@ -1,0 +1,402 @@
+package com.ace.pockets
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+fun monthOf(date: String): String = if (date.length >= 7) date.substring(0, 7) else today().substring(0, 7)
+fun monthTitle(key: String): String {
+    val parts = key.split("-")
+    if (parts.size < 2) return key
+    val m = parts[1].toIntOrNull() ?: return key
+    val names = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+    return (names.getOrNull(m - 1) ?: "?") + " " + parts[0]
+}
+fun monthShort(key: String): String = monthTitle(key).take(3)
+fun last6Months(): List<String> {
+    val out = ArrayList<String>()
+    val cal = Calendar.getInstance()
+    cal.add(Calendar.MONTH, -5)
+    for (i in 0 until 6) {
+        out.add(String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1))
+        cal.add(Calendar.MONTH, 1)
+    }
+    return out
+}
+fun plainNum(v: Double): String = if (Math.abs(v - Math.round(v).toDouble()) < 0.005) Math.round(v).toString() else String.format(Locale.US, "%.2f", v)
+fun parseAmt(s: String): Double = s.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+
+class App(ctx: Context) {
+    private val appCtx: Context = ctx.applicationContext
+    private val prefs = appCtx.getSharedPreferences("pockets_state", Context.MODE_PRIVATE)
+    var st: AppState = AppState()
+    var rev by mutableStateOf(0)
+    var exportMsg by mutableStateOf("")
+
+    init {
+        load()
+        if (st.onboarded) processRecurring()
+    }
+
+    private fun load() {
+        val raw = prefs.getString("state", null)
+        if (raw == null) return
+        try { st = parseState(JSONObject(raw)) } catch (_: Throwable) { st = AppState() }
+    }
+
+    private fun save() { prefs.edit().putString("state", stateJson(st).toString()).apply() }
+    fun bump() { rev = rev + 1; save() }
+
+    fun cur(): String = if (st.currency.isBlank()) "EGP" else st.currency
+    fun fmt(v: Double): String {
+        val a = Math.abs(v)
+        return if (Math.abs(a - Math.round(a).toDouble()) < 0.005) String.format(Locale.US, "%,.0f", a) else String.format(Locale.US, "%,.2f", a)
+    }
+    fun money(v: Double): String = (if (v < 0) "-" else "") + cur() + " " + fmt(v)
+    fun moneyAbs(v: Double): String = cur() + " " + fmt(v)
+
+    fun balance(): Double = st.txns.sumOf { if (it.kind == "income") it.amount else -it.amount }
+    fun spentIn(key: String): Double = st.txns.filter { it.kind == "expense" && it.date.startsWith(key) }.sumOf { it.amount }
+    fun incomeIn(key: String): Double = st.txns.filter { it.kind == "income" && it.date.startsWith(key) }.sumOf { it.amount }
+    fun spentCat(catId: Long, key: String): Double = st.txns.filter { it.kind == "expense" && it.catId == catId && it.date.startsWith(key) }.sumOf { it.amount }
+    fun cat(id: Long): Cat? = st.cats.firstOrNull { it.id == id }
+    fun catLabel(id: Long): String = cat(id)?.name ?: "Other"
+    fun catEmoji(id: Long): String = cat(id)?.emoji ?: "📦"
+    fun catColorOf(id: Long): String = cat(id)?.color ?: "#8CA3BF"
+
+    fun addTxn(kind: String, amount: Double, catId: Long, note: String, date: String) {
+        st.txns.add(Txn(st.nextId++, kind, amount, catId, note, date.ifBlank { today() }))
+        bump()
+    }
+    fun updateTxn(id: Long, kind: String, amount: Double, catId: Long, note: String, date: String) {
+        val t = st.txns.firstOrNull { it.id == id } ?: return
+        t.kind = kind
+        t.amount = amount
+        t.catId = catId
+        t.note = note
+        t.date = date.ifBlank { t.date }
+        bump()
+    }
+    fun deleteTxn(id: Long) {
+        st.txns.removeAll { it.id == id }
+        bump()
+    }
+
+    fun seedCats() {
+        if (st.cats.isNotEmpty()) return
+        st.cats.add(Cat(st.nextId++, "Food", "🍔", "#F4C95D", 0.0, false))
+        st.cats.add(Cat(st.nextId++, "Transport", "🚌", "#3B82F6", 0.0, false))
+        st.cats.add(Cat(st.nextId++, "School", "🎒", "#A78BFA", 0.0, false))
+        st.cats.add(Cat(st.nextId++, "Games", "🎮", "#EC4899", 0.0, false))
+        st.cats.add(Cat(st.nextId++, "Clothes", "👕", "#22D3EE", 0.0, false))
+        st.cats.add(Cat(st.nextId++, "Savings", "🐖", "#34D399", 0.0, false))
+        st.cats.add(Cat(st.nextId++, "Other", "📦", "#8CA3BF", 0.0, false))
+        st.cats.add(Cat(st.nextId++, "Income", "💰", "#10B981", 0.0, true))
+    }
+    fun addCat(name: String, emoji: String, color: String, budget: Double, income: Boolean) {
+        st.cats.add(Cat(st.nextId++, name, emoji, color, budget, income))
+        bump()
+    }
+    fun updateCat(id: Long, name: String, emoji: String, color: String, budget: Double) {
+        val c = cat(id) ?: return
+        c.name = name
+        c.emoji = emoji
+        c.color = color
+        c.budget = budget
+        bump()
+    }
+    fun deleteCat(id: Long) {
+        val c = cat(id) ?: return
+        if (c.income) return
+        val fallback = st.cats.firstOrNull { !it.income && it.id != id }?.id ?: -1L
+        for (t in st.txns) if (t.catId == id) t.catId = fallback
+        st.cats.removeAll { it.id == id }
+        bump()
+    }
+
+    fun addDebt(person: String, dir: String, amount: Double, note: String, date: String) {
+        st.debts.add(Debt(st.nextId++, person.trim(), dir, amount, 0.0, note, date.ifBlank { today() }))
+        bump()
+    }
+    fun remaining(d: Debt): Double = (d.amount - d.paid).coerceAtLeast(0.0)
+    fun addPay(debtId: Long, amount: Double) {
+        val d = st.debts.firstOrNull { it.id == debtId } ?: return
+        val rem = remaining(d)
+        val p = amount.coerceAtMost(rem)
+        if (p <= 0.0) return
+        d.paid += p
+        st.pays.add(Pay(st.nextId++, d.id, d.person, p, today()))
+        bump()
+    }
+    fun settleDebt(debtId: Long) {
+        val d = st.debts.firstOrNull { it.id == debtId } ?: return
+        val rem = remaining(d)
+        if (rem > 0.0) {
+            d.paid = d.amount
+            st.pays.add(Pay(st.nextId++, d.id, d.person, rem, today()))
+        }
+        bump()
+    }
+    fun owedToMe(): Double = st.debts.sumOf { if (it.dir == "owes_me") remaining(it) else 0.0 }
+    fun iOwe(): Double = st.debts.sumOf { if (it.dir == "i_owe") remaining(it) else 0.0 }
+    fun peopleTotals(dir: String): List<Pair<String, Double>> {
+        val m = LinkedHashMap<String, Double>()
+        for (d in st.debts) {
+            if (d.dir == dir && remaining(d) > 0.004) m[d.person] = (m[d.person] ?: 0.0) + remaining(d)
+        }
+        return m.map { it.key to it.value }
+    }
+
+    fun addGoal(name: String, target: Double, deadline: String) {
+        st.goals.add(Goal(st.nextId++, name, target, 0.0, deadline))
+        bump()
+    }
+    fun addGoalMoney(id: Long, amount: Double) {
+        val g = st.goals.firstOrNull { it.id == id } ?: return
+        g.saved += amount
+        bump()
+    }
+    fun deleteGoal(id: Long) {
+        st.goals.removeAll { it.id == id }
+        bump()
+    }
+
+    fun finishOnboarding(name: String, currency: String, allowance: Double) {
+        st.onboarded = true
+        st.name = name
+        st.currency = currency
+        st.monthlyAllowance = allowance
+        seedCats()
+        if (allowance > 0.0) {
+            st.allowanceEnabled = true
+            st.allowanceAmount = allowance
+            st.allowanceDay = 1
+            processRecurring()
+        }
+        bump()
+    }
+    fun setProfile(name: String, currency: String, allowance: Double) {
+        if (name.isNotBlank()) st.name = name.trim()
+        st.currency = currency.trim().uppercase().ifBlank { "EGP" }
+        st.monthlyAllowance = allowance
+        bump()
+    }
+    fun setAllowance(amount: Double, day: Int) {
+        st.allowanceAmount = amount
+        st.allowanceDay = day.coerceIn(1, 28)
+        st.allowanceEnabled = amount > 0.0
+        processRecurring()
+        bump()
+    }
+    fun setAllowanceEnabled(on: Boolean) {
+        st.allowanceEnabled = on
+        if (on) processRecurring()
+        bump()
+    }
+    fun processRecurring() {
+        if (!st.onboarded || !st.allowanceEnabled || st.allowanceAmount <= 0.0) return
+        val now = Calendar.getInstance()
+        val mk = String.format(Locale.US, "%04d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
+        if (st.lastAllowanceMonth == mk) return
+        if (now.get(Calendar.DAY_OF_MONTH) < st.allowanceDay) return
+        val incCat = st.cats.firstOrNull { it.income }?.id ?: st.cats.firstOrNull()?.id ?: -1L
+        st.txns.add(Txn(st.nextId++, "income", st.allowanceAmount, incCat, "Monthly allowance", today()))
+        st.lastAllowanceMonth = mk
+        save()
+    }
+    fun clearAll() {
+        st = AppState()
+        bump()
+    }
+
+    fun exportBackup(): String {
+        val json = stateJson(st).toString(2)
+        val name = "pockets-backup.json"
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues()
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Pockets")
+                val resolver = appCtx.contentResolver
+                try {
+                    resolver.delete(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                        arrayOf(name, Environment.DIRECTORY_DOWNLOADS + "/Pockets/")
+                    )
+                } catch (_: Throwable) {}
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return "Could not create the backup file"
+                resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+                "Download/Pockets/$name"
+            } else {
+                val dir = File(appCtx.getExternalFilesDir(null), "Pockets")
+                dir.mkdirs()
+                val f = File(dir, name)
+                f.writeText(json)
+                f.absolutePath
+            }
+        } catch (e: Exception) {
+            "Export failed: ${e.message}"
+        }
+    }
+
+    fun importBackup(): Boolean {
+        return try {
+            val text = readBackupText() ?: return false
+            val j = JSONObject(text)
+            if (!j.has("txns") || !j.has("cats")) return false
+            st = parseState(j)
+            processRecurring()
+            bump()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun readBackupText(): String? {
+        return try {
+            val resolver = appCtx.contentResolver
+            val name = "pockets-backup.json"
+            val uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val proj = arrayOf(MediaStore.Downloads._ID)
+            var found: Uri? = null
+            resolver.query(uri, proj, "${MediaStore.MediaColumns.DISPLAY_NAME}=?", arrayOf(name), null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val id = c.getLong(0)
+                    found = ContentUris.withAppendedId(uri, id)
+                }
+            }
+            val u = found ?: return null
+            resolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun summaryText(): String {
+        val mk = monthOf(today())
+        val sb = StringBuilder()
+        sb.append("Pockets summary for ").append(st.name).append("\n")
+        sb.append("Balance: ").append(money(balance())).append("\n")
+        sb.append("Spent this month: ").append(moneyAbs(spentIn(mk))).append("\n")
+        sb.append("Income this month: ").append(moneyAbs(incomeIn(mk))).append("\n")
+        sb.append("Owed to me: ").append(moneyAbs(owedToMe())).append(" · I owe: ").append(moneyAbs(iOwe())).append("\n")
+        if (st.goals.isNotEmpty()) {
+            sb.append("Goals: ")
+            sb.append(st.goals.joinToString(", ") { g ->
+                val pct = if (g.target > 0) (g.saved / g.target * 100).toInt() else 0
+                "${g.name} $pct% (${moneyAbs(g.saved)} of ${moneyAbs(g.target)})"
+            })
+            sb.append("\n")
+        }
+        sb.append("Can you help me plan my money?")
+        return sb.toString()
+    }
+}
+
+fun stateJson(s: AppState): JSONObject {
+    val j = JSONObject()
+    j.put("onboarded", s.onboarded)
+    j.put("name", s.name)
+    j.put("currency", s.currency)
+    j.put("monthlyAllowance", s.monthlyAllowance)
+    j.put("nextId", s.nextId)
+    j.put("allowanceEnabled", s.allowanceEnabled)
+    j.put("allowanceAmount", s.allowanceAmount)
+    j.put("allowanceDay", s.allowanceDay)
+    j.put("lastAllowanceMonth", s.lastAllowanceMonth)
+    val ta = JSONArray()
+    for (t in s.txns) {
+        val o = JSONObject()
+        o.put("id", t.id); o.put("kind", t.kind); o.put("amount", t.amount); o.put("catId", t.catId); o.put("note", t.note); o.put("date", t.date)
+        ta.put(o)
+    }
+    j.put("txns", ta)
+    val ca = JSONArray()
+    for (c in s.cats) {
+        val o = JSONObject()
+        o.put("id", c.id); o.put("name", c.name); o.put("emoji", c.emoji); o.put("color", c.color); o.put("budget", c.budget); o.put("income", c.income)
+        ca.put(o)
+    }
+    j.put("cats", ca)
+    val da = JSONArray()
+    for (d in s.debts) {
+        val o = JSONObject()
+        o.put("id", d.id); o.put("person", d.person); o.put("dir", d.dir); o.put("amount", d.amount); o.put("paid", d.paid); o.put("note", d.note); o.put("date", d.date)
+        da.put(o)
+    }
+    j.put("debts", da)
+    val pa = JSONArray()
+    for (p in s.pays) {
+        val o = JSONObject()
+        o.put("id", p.id); o.put("debtId", p.debtId); o.put("person", p.person); o.put("amount", p.amount); o.put("date", p.date)
+        pa.put(o)
+    }
+    j.put("pays", pa)
+    val ga = JSONArray()
+    for (g in s.goals) {
+        val o = JSONObject()
+        o.put("id", g.id); o.put("name", g.name); o.put("target", g.target); o.put("saved", g.saved); o.put("deadline", g.deadline)
+        ga.put(o)
+    }
+    j.put("goals", ga)
+    return j
+}
+
+fun parseState(j: JSONObject): AppState {
+    val s = AppState()
+    s.onboarded = j.optBoolean("onboarded", false)
+    s.name = j.optString("name", "")
+    s.currency = j.optString("currency", "EGP")
+    s.monthlyAllowance = j.optDouble("monthlyAllowance", 0.0)
+    s.nextId = j.optLong("nextId", 1L)
+    s.allowanceEnabled = j.optBoolean("allowanceEnabled", false)
+    s.allowanceAmount = j.optDouble("allowanceAmount", 0.0)
+    s.allowanceDay = j.optInt("allowanceDay", 1)
+    s.lastAllowanceMonth = j.optString("lastAllowanceMonth", "")
+    val ta = j.optJSONArray("txns")
+    if (ta != null) for (i in 0 until ta.length()) {
+        val o = ta.getJSONObject(i)
+        s.txns.add(Txn(o.optLong("id"), o.optString("kind", "expense"), o.optDouble("amount", 0.0), o.optLong("catId", -1L), o.optString("note", ""), o.optString("date", today())))
+    }
+    val ca = j.optJSONArray("cats")
+    if (ca != null) for (i in 0 until ca.length()) {
+        val o = ca.getJSONObject(i)
+        s.cats.add(Cat(o.optLong("id"), o.optString("name", "Other"), o.optString("emoji", "📦"), o.optString("color", "#8CA3BF"), o.optDouble("budget", 0.0), o.optBoolean("income", false)))
+    }
+    val da = j.optJSONArray("debts")
+    if (da != null) for (i in 0 until da.length()) {
+        val o = da.getJSONObject(i)
+        s.debts.add(Debt(o.optLong("id"), o.optString("person", ""), o.optString("dir", "owes_me"), o.optDouble("amount", 0.0), o.optDouble("paid", 0.0), o.optString("note", ""), o.optString("date", today())))
+    }
+    val pa = j.optJSONArray("pays")
+    if (pa != null) for (i in 0 until pa.length()) {
+        val o = pa.getJSONObject(i)
+        s.pays.add(Pay(o.optLong("id"), o.optLong("debtId"), o.optString("person", ""), o.optDouble("amount", 0.0), o.optString("date", today())))
+    }
+    val ga = j.optJSONArray("goals")
+    if (ga != null) for (i in 0 until ga.length()) {
+        val o = ga.getJSONObject(i)
+        s.goals.add(Goal(o.optLong("id"), o.optString("name", ""), o.optDouble("target", 0.0), o.optDouble("saved", 0.0), o.optString("deadline", "")))
+    }
+    if (s.nextId < 1L) s.nextId = 1L
+    return s
+}
