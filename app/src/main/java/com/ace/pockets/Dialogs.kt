@@ -184,14 +184,14 @@ fun CatDialog(app: App, existing: Cat?, onClose: () -> Unit) {
 }
 
 @Composable
-fun DebtDialog(app: App, onClose: () -> Unit) {
-    var person by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var dir by remember { mutableStateOf("owes_me") }
-    var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(today()) }
+fun DebtDialog(app: App, existing: Debt? = null, onClose: () -> Unit) {
+    var person by remember { mutableStateOf(existing?.person ?: "") }
+    var amount by remember { mutableStateOf(existing?.let { plainNum(it.amount) } ?: "") }
+    var dir by remember { mutableStateOf(existing?.dir ?: "owes_me") }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
+    var date by remember { mutableStateOf(existing?.date ?: today()) }
     var err by remember { mutableStateOf("") }
-    PDialog("NEW DEBT", onClose) {
+    PDialog(if (existing == null) "NEW DEBT" else "EDIT DEBT", onClose) {
         FieldLabel("FRIEND'S NAME")
         PField(person, { person = it }, "Friend's name")
         FieldLabel("AMOUNT")
@@ -214,8 +214,11 @@ fun DebtDialog(app: App, onClose: () -> Unit) {
                     err = "Enter a name"
                 } else if (amt <= 0.0) {
                     err = "Enter an amount bigger than 0"
-                } else {
+                } else if (existing == null) {
                     app.addDebt(person, dir, amt, note.trim(), if (date.trim().length >= 8) date.trim() else today())
+                    onClose()
+                } else {
+                    app.updateDebt(existing.id, person, dir, amt, note.trim())
                     onClose()
                 }
             }
@@ -232,9 +235,10 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
     var payAmt by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
     var confirmDel by remember { mutableStateOf(-1L) }
-    val debts = app.st.debts.filter { it.person == person }
+    var editDebt by remember { mutableStateOf(-1L) }
+    val debts = app.st.debts.filter { it.person.equals(person, true) }
     val active = debts.filter { app.remaining(it) > 0.004 }
-    val pays = app.st.pays.filter { it.person == person }
+    val pays = app.st.pays.filter { it.person.equals(person, true) }
     PDialog(person.uppercase(), onClose) {
         if (active.isEmpty()) {
             Text("All settled up.", color = C.Mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -300,7 +304,11 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
                         PGhostButton("CANCEL", C.Text, Modifier.weight(1f)) { confirmDel = -1L }
                     }
                 } else {
-                    PGhostButton("DELETE DEBT", C.Danger, Modifier.fillMaxWidth()) { confirmDel = d.id }
+                    Row(Modifier.fillMaxWidth()) {
+                        PGhostButton("EDIT DEBT", C.Gold, Modifier.weight(1f)) { editDebt = d.id }
+                        Spacer(Modifier.width(8.dp))
+                        PGhostButton("DELETE DEBT", C.Danger, Modifier.weight(1f)) { confirmDel = d.id }
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -320,6 +328,8 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         PGhostButton("CLOSE", C.Text, Modifier.fillMaxWidth()) { onClose() }
     }
+    val ed = debts.firstOrNull { it.id == editDebt }
+    if (ed != null) DebtDialog(app, ed) { editDebt = -1L }
 }
 
 @Composable
@@ -429,6 +439,60 @@ fun AllowanceDialog(app: App, onClose: () -> Unit) {
                     err = "Enter an amount bigger than 0"
                 } else {
                     app.setAllowance(a, d)
+                    onClose()
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            PGhostButton("CANCEL", C.Text, Modifier.weight(1f)) { onClose() }
+        }
+    }
+}
+
+@Composable
+fun BillDialog(app: App, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("expense") }
+    var catId by remember { mutableStateOf(app.st.cats.firstOrNull { !it.income }?.id ?: -1L) }
+    var err by remember { mutableStateOf("") }
+    val cats = app.st.cats.filter { if (kind == "income") it.income else !it.income }
+    PDialog("NEW RECURRING BILL", onClose) {
+        FieldLabel("BILL NAME")
+        PField(name, { name = it }, "Bill name")
+        FieldLabel("AMOUNT")
+        PField(amount, { amount = it }, "Amount", numeric = true)
+        FieldLabel("DAY OF MONTH (1-28)")
+        PField(day, { day = it }, "Day of month (1-28)", numeric = true)
+        FieldLabel("TYPE")
+        Row(Modifier.fillMaxWidth()) {
+            PChip("EXPENSE", kind == "expense") {
+                kind = "expense"
+                catId = app.st.cats.firstOrNull { !it.income }?.id ?: -1L
+            }
+            PChip("INCOME", kind == "income") {
+                kind = "income"
+                catId = app.st.cats.firstOrNull { it.income }?.id ?: -1L
+            }
+        }
+        FieldLabel("CATEGORY")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            for (c in cats) PChip("${c.emoji} ${c.name}", catId == c.id) { catId = c.id }
+        }
+        if (err.isNotEmpty()) Text(err, color = C.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth()) {
+            PButton("SAVE", C.Emerald, C.Ink, Modifier.weight(1f)) {
+                val amt = parseAmt(amount)
+                val dd = day.trim().toIntOrNull()
+                if (name.isBlank()) {
+                    err = "Enter a bill name"
+                } else if (amt <= 0.0) {
+                    err = "Enter an amount bigger than 0"
+                } else if (dd == null || dd < 1 || dd > 28) {
+                    err = "Day must be 1 to 28"
+                } else {
+                    app.addBill(name.trim(), amt, catId, kind, dd)
                     onClose()
                 }
             }

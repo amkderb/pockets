@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,38 +39,59 @@ fun MoneyScreen(app: App) {
     var fMonth by remember { mutableStateOf("") }
     var fCat by remember { mutableStateOf(-1L) }
     var fKind by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf("new") }
     var editing by remember { mutableStateOf<Txn?>(null) }
+    val focus = LocalFocusManager.current
     val mk = monthOf(today())
     val months = (listOf(mk) + app.st.txns.map { monthOf(it.date) }).distinct().sortedDescending()
     val catsUsed = app.st.cats.filter { c -> app.st.txns.any { it.catId == c.id } }
-    val list = app.st.txns.filter { t ->
+    val base = app.st.txns.filter { t ->
         (fKind.isEmpty() || t.kind == fKind) &&
             (fMonth.isEmpty() || monthOf(t.date) == fMonth) &&
             (fCat < 0L || t.catId == fCat) &&
             (q.isBlank() || t.note.contains(q, true) || app.catLabel(t.catId).contains(q, true) ||
                 plainNum(t.amount).contains(q.trim(), true) || t.date.contains(q.trim(), true))
-    }.sortedByDescending { it.date + String.format(Locale.US, "%06d", it.id) }
+    }
+    val list = when (sort) {
+        "old" -> base.sortedBy { it.date + String.format(Locale.US, "%06d", it.id) }
+        "big" -> base.sortedByDescending { it.amount }
+        else -> base.sortedByDescending { it.date + String.format(Locale.US, "%06d", it.id) }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-        Text("TRANSACTIONS", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 12.dp))
-        Text("Tap one to edit or delete", color = C.Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("TRANSACTIONS", color = C.Gold, fontFamily = C.Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                Text("Tap one to edit or delete", color = C.Muted, fontSize = 12.sp)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(C.Card2).border(1.dp, C.Border, RoundedCornerShape(12.dp))
+                    .clickable { focus.clearFocus(); sort = when (sort) { "new" -> "old"; "old" -> "big"; else -> "new" } }
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    "SORT " + when (sort) { "old" -> "OLDEST"; "big" -> "BIGGEST"; else -> "NEWEST" },
+                    color = C.Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         PField(q, { q = it }, "Search notes or categories")
         SectionTitle("TYPE")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            PChip("ALL TYPES", fKind.isEmpty()) { fKind = "" }
-            PChip("SPENT", fKind == "expense") { fKind = "expense" }
-            PChip("INCOME", fKind == "income") { fKind = "income" }
+            PChip("ALL TYPES", fKind.isEmpty()) { focus.clearFocus(); fKind = "" }
+            PChip("SPENT", fKind == "expense") { focus.clearFocus(); fKind = "expense" }
+            PChip("INCOME", fKind == "income") { focus.clearFocus(); fKind = "income" }
         }
         SectionTitle("MONTH")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            PChip("ALL MONTHS", fMonth.isEmpty()) { fMonth = "" }
-            for (m in months) PChip(monthTitle(m), fMonth == m) { fMonth = m }
+            PChip("ALL MONTHS", fMonth.isEmpty()) { focus.clearFocus(); fMonth = "" }
+            for (m in months) PChip(monthTitle(m), fMonth == m) { focus.clearFocus(); fMonth = m }
         }
         SectionTitle("CATEGORY")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            PChip("ALL CATS", fCat < 0L) { fCat = -1L }
-            for (c in catsUsed) PChip("${c.emoji} ${c.name}", fCat == c.id) { fCat = c.id }
+            PChip("ALL CATS", fCat < 0L) { focus.clearFocus(); fCat = -1L }
+            for (c in catsUsed) PChip("${c.emoji} ${c.name}", fCat == c.id) { focus.clearFocus(); fCat = c.id }
         }
         Spacer(Modifier.height(6.dp))
         val outSum = list.filter { it.kind == "expense" }.sumOf { it.amount }

@@ -57,6 +57,10 @@ fun GoalsScreen(app: App) {
                             val tail = if (dl != null && dl >= 0) " · $dl days left" else ""
                             Text("By " + g.deadline + tail, color = C.Muted, fontSize = 11.sp)
                         }
+                        val pace = app.goalPerMonth(g)
+                        if (pace != null) {
+                            Text("Save " + app.moneyAbs(pace) + "/month to make it", color = C.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))

@@ -70,7 +70,10 @@ class App(ctx: Context) {
 
     init {
         load()
-        if (st.onboarded) processRecurring()
+        if (st.onboarded) {
+            processRecurring()
+            processRecurringBills()
+        }
     }
 
     private fun load() {
@@ -108,6 +111,16 @@ class App(ctx: Context) {
         return String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
     }
     fun lastMonthSpent(): Double = spentIn(prevMonthKey())
+    fun daysLeftInMonth(): Int {
+        val cal = Calendar.getInstance()
+        val last = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        return (last - cal.get(Calendar.DAY_OF_MONTH) + 1).coerceAtLeast(1)
+    }
+    fun safePerDay(): Double {
+        val left = totalBudget() - spentIn(monthOf(today()))
+        if (left <= 0.0) return 0.0
+        return left / daysLeftInMonth()
+    }
     fun spentThisWeek(): Double {
         val cal = Calendar.getInstance()
         while (cal.get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY) cal.add(Calendar.DAY_OF_MONTH, -1)
@@ -174,7 +187,19 @@ class App(ctx: Context) {
 
     // ---------- debts ----------
     fun addDebt(person: String, dir: String, amount: Double, note: String, date: String) {
-        st.debts.add(Debt(st.nextId++, person.trim(), dir, amount, 0.0, note, date.ifBlank { today() }))
+        val nm = person.trim()
+        val existing = st.debts.firstOrNull { it.person.equals(nm, true) }?.person ?: nm
+        st.debts.add(Debt(st.nextId++, existing, dir, amount, 0.0, note, date.ifBlank { today() }))
+        bump()
+    }
+    fun updateDebt(id: Long, person: String, dir: String, amount: Double, note: String) {
+        val d = st.debts.firstOrNull { it.id == id } ?: return
+        val nm = person.trim()
+        val existing = st.debts.firstOrNull { it.id != id && it.person.equals(nm, true) }?.person ?: nm
+        d.person = existing
+        d.dir = dir
+        d.amount = amount
+        d.note = note
         bump()
     }
     fun remaining(d: Debt): Double = (d.amount - d.paid).coerceAtLeast(0.0)
@@ -204,11 +229,16 @@ class App(ctx: Context) {
     fun owedToMe(): Double = st.debts.sumOf { if (it.dir == "owes_me") remaining(it) else 0.0 }
     fun iOwe(): Double = st.debts.sumOf { if (it.dir == "i_owe") remaining(it) else 0.0 }
     fun peopleTotals(dir: String): List<Pair<String, Double>> {
-        val m = LinkedHashMap<String, Double>()
+        val m = LinkedHashMap<String, Pair<String, Double>>()
         for (d in st.debts) {
-            if (d.dir == dir && remaining(d) > 0.004) m[d.person] = (m[d.person] ?: 0.0) + remaining(d)
+            if (d.dir == dir && remaining(d) > 0.004) {
+                val key = d.person.lowercase()
+                val prev = m[key]
+                if (prev == null) m[key] = d.person to remaining(d)
+                else m[key] = prev.first to (prev.second + remaining(d))
+            }
         }
-        return m.map { it.key to it.value }
+        return m.values.map { it.first to it.second }
     }
 
     // ---------- goals ----------
@@ -238,6 +268,46 @@ class App(ctx: Context) {
     fun deleteGoal(id: Long) {
         st.goals.removeAll { it.id == id }
         bump()
+    }
+    fun goalPerMonth(g: Goal): Double? {
+        val dl = daysUntil(g.deadline) ?: return null
+        if (dl <= 0) return null
+        val rem = g.target - g.saved
+        if (rem <= 0.0) return null
+        val months = (dl / 30.44).coerceAtLeast(0.5)
+        return Math.ceil(rem / months)
+    }
+
+    // ---------- recurring bills ----------
+    fun addBill(name: String, amount: Double, catId: Long, kind: String, day: Int) {
+        st.bills.add(Bill(st.nextId++, name.trim(), amount, catId, kind, day.coerceIn(1, 28), true, ""))
+        processRecurringBills()
+        bump()
+    }
+    fun deleteBill(id: Long) {
+        st.bills.removeAll { it.id == id }
+        bump()
+    }
+    fun setBillEnabled(id: Long, on: Boolean) {
+        val b = st.bills.firstOrNull { it.id == id } ?: return
+        b.enabled = on
+        if (on) processRecurringBills()
+        bump()
+    }
+    fun processRecurringBills() {
+        if (!st.onboarded || st.bills.isEmpty()) return
+        val now = Calendar.getInstance()
+        val mk = String.format(Locale.US, "%04d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
+        var changed = false
+        for (b in st.bills) {
+            if (!b.enabled || b.amount <= 0.0 || b.lastMonth == mk) continue
+            if (now.get(Calendar.DAY_OF_MONTH) < b.day) continue
+            val catId = if (cat(b.catId) == null) (st.cats.firstOrNull()?.id ?: -1L) else b.catId
+            st.txns.add(Txn(st.nextId++, if (b.kind == "income") "income" else "expense", b.amount, catId, b.name, today()))
+            b.lastMonth = mk
+            changed = true
+        }
+        if (changed) save()
     }
 
     // ---------- profile and allowance ----------
@@ -277,6 +347,19 @@ class App(ctx: Context) {
         st.lastAllowanceMonth = mk
         bump()
         return true
+    }
+    fun nextAllowanceLabel(): String {
+        val cal = Calendar.getInstance()
+        val names = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+        val mk = String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+        var m = cal.get(Calendar.MONTH)
+        val posted = st.lastAllowanceMonth == mk
+        val beforeDay = cal.get(Calendar.DAY_OF_MONTH) < st.allowanceDay
+        if (posted || !beforeDay) {
+            m += 1
+            if (m > 11) m = 0
+        }
+        return names[m] + " " + st.allowanceDay
     }
     fun setAllowanceEnabled(on: Boolean) {
         st.allowanceEnabled = on
@@ -350,6 +433,7 @@ class App(ctx: Context) {
             if (!j.has("txns") || !j.has("cats")) return false
             st = parseState(j)
             processRecurring()
+            processRecurringBills()
             bump()
             true
         } catch (_: Throwable) {
@@ -444,6 +528,13 @@ fun stateJson(s: AppState): JSONObject {
         ga.put(o)
     }
     j.put("goals", ga)
+    val ba = JSONArray()
+    for (b in s.bills) {
+        val o = JSONObject()
+        o.put("id", b.id); o.put("name", b.name); o.put("amount", b.amount); o.put("catId", b.catId); o.put("kind", b.kind); o.put("day", b.day); o.put("enabled", b.enabled); o.put("lastMonth", b.lastMonth)
+        ba.put(o)
+    }
+    j.put("bills", ba)
     return j
 }
 
@@ -482,6 +573,11 @@ fun parseState(j: JSONObject): AppState {
     if (ga != null) for (i in 0 until ga.length()) {
         val o = ga.getJSONObject(i)
         s.goals.add(Goal(o.optLong("id"), o.optString("name", ""), o.optDouble("target", 0.0), o.optDouble("saved", 0.0), o.optString("deadline", "")))
+    }
+    val ba = j.optJSONArray("bills")
+    if (ba != null) for (i in 0 until ba.length()) {
+        val o = ba.getJSONObject(i)
+        s.bills.add(Bill(o.optLong("id"), o.optString("name", ""), o.optDouble("amount", 0.0), o.optLong("catId", -1L), o.optString("kind", "expense"), o.optInt("day", 1), o.optBoolean("enabled", true), o.optString("lastMonth", "")))
     }
     if (s.nextId < 1L) s.nextId = 1L
     return s

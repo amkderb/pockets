@@ -75,6 +75,7 @@ fun MoreScreen(app: App, onOpenSub: (String) -> Unit) {
                     Text("AUTOMATIC ALLOWANCE", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     if (app.st.allowanceEnabled) {
                         Text(app.moneyAbs(app.st.allowanceAmount) + " every month on day " + app.st.allowanceDay, color = C.Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("NEXT ON " + app.nextAllowanceLabel(), color = C.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     } else {
                         Text("OFF", color = C.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -99,6 +100,19 @@ fun MoreScreen(app: App, onOpenSub: (String) -> Unit) {
                 }
             }
             if (allowMsg.isNotEmpty()) Text(allowMsg, color = C.Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+
+        PCard {
+            Row(Modifier.fillMaxWidth().clickable { onOpenSub("bills") }, verticalAlignment = Alignment.CenterVertically) {
+                Text("🔁", fontSize = 20.sp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("RECURRING BILLS", color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Monthly bills and pocket money that add themselves", color = C.Muted, fontSize = 12.sp)
+                }
+                Text("›", color = C.Muted, fontSize = 22.sp)
+            }
         }
         Spacer(Modifier.height(8.dp))
 

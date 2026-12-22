@@ -105,6 +105,7 @@ fun MainShell(app: App) {
             when (sub) {
                 "cats" -> CatsScreen(app) { sub = "" }
                 "split" -> SplitScreen(app) { sub = "" }
+                "bills" -> RecurringScreen(app) { sub = "" }
                 "settings" -> SettingsScreen(app) { sub = "" }
                 else -> Box(Modifier.fillMaxSize())
             }

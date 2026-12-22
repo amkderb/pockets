@@ -114,6 +114,9 @@ fun HomeScreen(app: App, onOpenMore: () -> Unit) {
                 PProgress((spent / budgetTotal).toFloat(), if (left < 0.0) C.Danger else C.Emerald)
                 Spacer(Modifier.height(4.dp))
                 Text(if (left < 0.0) "OVER BY " + app.moneyAbs(-left) else "LEFT " + app.moneyAbs(left), color = if (left < 0.0) C.Danger else C.Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (left >= 0.0) {
+                    Text("SAFE TO SPEND " + app.moneyAbs(app.safePerDay()) + "/DAY", color = C.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
+                }
             }
         }
 

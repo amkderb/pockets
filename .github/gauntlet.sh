@@ -208,6 +208,18 @@ absent() {
   fi
 }
 
+order_check() {
+  local name="$1" first="$2" second="$3" file="$4"
+  local a b
+  a=$(grep -ob -- "text=\"$first\"" "$file" 2>/dev/null | head -1 | cut -d: -f1)
+  b=$(grep -ob -- "text=\"$second\"" "$file" 2>/dev/null | head -1 | cut -d: -f1)
+  if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then
+    echo "$name: YES" >> "$OUT/checks.txt"
+  else
+    echo "$name: NO" >> "$OUT/checks.txt"
+  fi
+}
+
 # ---------- 1. onboarding ----------
 launch
 shot 01-onboarding 2
@@ -380,6 +392,20 @@ check "money shows gift" "Gift" "$OUT/06-money.xml"
 check "money gift amount" "+EGP 500" "$OUT/06-money.xml"
 check "money expense amount" "-EGP 150" "$OUT/06-money.xml"
 check "money summary count" "4 shown" "$OUT/06-money.xml"
+check "money sort chip" "SORT NEWEST" "$OUT/06-money.xml"
+tap_text "SORT NEWEST" exact || true
+sleep 1
+dump_ui 06i-sort-oldest
+check "money sort oldest" "SORT OLDEST" "$OUT/06i-sort-oldest.xml"
+tap_text "SORT OLDEST" exact || true
+sleep 1
+dump_ui 06j-sort-biggest
+check "money sort biggest" "SORT BIGGEST" "$OUT/06j-sort-biggest.xml"
+order_check "money biggest puts gift first" "Gift" "Lunch" "$OUT/06j-sort-biggest.xml"
+tap_text "SORT BIGGEST" exact || true
+sleep 1
+dump_ui 06k-sort-back
+check "money sort back to newest" "SORT NEWEST" "$OUT/06k-sort-back.xml"
 
 # search
 tap_text "Search notes or categories" exact || true
@@ -440,7 +466,7 @@ YEAR=$(date +%Y)
 check "money month filter chip" "$YEAR" "$OUT/06e-month-chips.xml"
 
 # edit Bus 60 -> 70
-tap_text "Bus" exact || true
+tap_scroll "Bus" 3 || true
 sleep 1
 dump_ui 07-edit-txn
 check "edit dialog title" "EDIT TRANSACTION" "$OUT/07-edit-txn.xml"
@@ -457,7 +483,7 @@ dump_ui 07b-after-edit
 check "edited amount shows" "-EGP 70" "$OUT/07b-after-edit.xml"
 
 # delete Bus
-tap_text "Bus" exact || true
+tap_scroll "Bus" 3 || true
 sleep 1
 tap_text "DELETE" exact || true
 sleep 1
@@ -484,6 +510,7 @@ sleep 1
 dump_ui 08c-more
 scroll_top
 check_any "more backup row" "BACKUP" "$OUT/08-more.xml" "$OUT/08b-more.xml" "$OUT/08c-more.xml"
+check_any "more recurring row" "RECURRING BILLS" "$OUT/08-more.xml" "$OUT/08b-more.xml" "$OUT/08c-more.xml"
 check_any "more ask pally button" "ASK PALLY" "$OUT/08-more.xml" "$OUT/08b-more.xml" "$OUT/08c-more.xml"
 check_any "more settings row" "SETTINGS" "$OUT/08-more.xml" "$OUT/08b-more.xml" "$OUT/08c-more.xml"
 
@@ -605,6 +632,7 @@ shot 15b-goal-funded 1
 dump_ui 15b-goal-funded
 check "goal saved 200" "EGP 200 of EGP 1,000" "$OUT/15b-goal-funded.xml"
 check "goal progress 20" "20%" "$OUT/15b-goal-funded.xml"
+check "goal pace line" "to make it" "$OUT/15b-goal-funded.xml"
 check "goal days left" "days left" "$OUT/15b-goal-funded.xml"
 tap_text "EDIT" exact || true
 sleep 1
@@ -785,6 +813,21 @@ tap_text "Sara" exact || true
 sleep 1
 dump_ui 18f-person-sara
 check "person delete debt button" "DELETE DEBT" "$OUT/18f-person-sara.xml"
+check "person edit debt button" "EDIT DEBT" "$OUT/18f-person-sara.xml"
+tap_text "EDIT DEBT" exact || true
+sleep 1
+dump_ui 18f2-edit-debt
+check "edit debt title" "EDIT DEBT" "$OUT/18f2-edit-debt.xml"
+check "edit debt prefilled 50" "50" "$OUT/18f2-edit-debt.xml"
+clear_field "50" 4
+adb shell input text "70" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 18f3-debt-edited
+check "debt edited 70 left" "EGP 70 left" "$OUT/18f3-debt-edited.xml"
 tap_text "DELETE DEBT" exact || true
 sleep 1
 dump_ui 18g-delete-debt-confirm
@@ -898,6 +941,7 @@ tap_text "SAVE" exact || true
 sleep 2
 dump_ui 24-allowance-on
 check "allowance on line" "EGP 200 every month on day 1" "$OUT/24-allowance-on.xml"
+check "allowance next line" "NEXT ON" "$OUT/24-allowance-on.xml"
 tap_text "ADD NOW" exact || true
 sleep 2
 dump_ui 24b-allowance-now
@@ -939,7 +983,7 @@ sleep 1
 dump_ui 27b-settings-data
 check "settings data card" "DATA" "$OUT/27b-settings-data.xml"
 check "settings clear data button" "CLEAR ALL DATA" "$OUT/27b-settings-data.xml"
-check "settings version" "POCKETS v1.2" "$OUT/27b-settings-data.xml"
+check "settings version" "POCKETS v1.3" "$OUT/27b-settings-data.xml"
 tap_text "CLEAR ALL DATA" exact || true
 sleep 1
 dump_ui 28-clear-confirm
@@ -996,6 +1040,71 @@ tap_text "CONFIRM DELETE" exact || true
 sleep 2
 dump_ui 38-after-dup-delete
 check "duplicate removed" "5 shown" "$OUT/38-after-dup-delete.xml"
+
+# ---------- 14. recurring bills ----------
+tap_text "MORE" exact || true
+sleep 2
+tap_scroll "RECURRING BILLS" 4 || true
+sleep 2
+shot 40-recurring 1
+dump_ui 40-recurring
+check "recurring title" "RECURRING BILLS" "$OUT/40-recurring.xml"
+check "recurring empty" "No recurring bills yet" "$OUT/40-recurring.xml"
+tap_text "+ NEW BILL" exact || true
+sleep 1
+dump_ui 41-new-bill
+check "new bill title" "NEW RECURRING BILL" "$OUT/41-new-bill.xml"
+check "bill name field" "Bill name" "$OUT/41-new-bill.xml"
+check "bill amount field" "Amount" "$OUT/41-new-bill.xml"
+check "bill day field" "Day of month (1-28)" "$OUT/41-new-bill.xml"
+check "bill kind expense" "EXPENSE" "$OUT/41-new-bill.xml"
+check "bill kind income" "INCOME" "$OUT/41-new-bill.xml"
+tap_text "Bill name" exact || true
+sleep 1
+adb shell input text "Data" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "Amount" exact || true
+sleep 1
+adb shell input text "50" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "Day of month (1-28)" exact || true
+sleep 1
+adb shell input text "1" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 42-bill-added
+check "bill added" "Data" "$OUT/42-bill-added.xml"
+check "bill line" "EGP 50 · day 1" "$OUT/42-bill-added.xml"
+tap_text "← BACK" exact || true
+sleep 2
+tap_text "MONEY" exact || true
+sleep 2
+dump_ui 43-bill-posted
+check "bill txn posted" "Data" "$OUT/43-bill-posted.xml"
+check "bill txn count" "6 shown" "$OUT/43-bill-posted.xml"
+tap_text "MORE" exact || true
+sleep 2
+tap_scroll "RECURRING BILLS" 4 || true
+sleep 2
+dump_ui 44-recurring-list
+check "recurring bill listed" "Data" "$OUT/44-recurring-list.xml"
+tap_text "DELETE" exact || true
+sleep 1
+dump_ui 45-bill-delete-confirm
+check "bill delete confirm" "DELETE THIS BILL?" "$OUT/45-bill-delete-confirm.xml"
+tap_text "CONFIRM DELETE" exact || true
+sleep 2
+dump_ui 46-bill-deleted
+check "bill deleted empty" "No recurring bills yet" "$OUT/46-bill-deleted.xml"
+tap_text "← BACK" exact || true
+sleep 2
 
 # ---------- logs ----------
 adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true
