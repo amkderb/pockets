@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +42,7 @@ fun SplitScreen(app: App, onBack: () -> Unit) {
     val custom = remember { mutableStateMapOf<String, String>() }
     var mode by remember { mutableStateOf("even") }
     var msg by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
     val tot = parseAmt(total)
     val tipPct = parseAmt(tip)
     val grand = tot * (1.0 + tipPct / 100.0)
@@ -66,6 +68,7 @@ fun SplitScreen(app: App, onBack: () -> Unit) {
                             custom[nm] = ""
                         }
                         name = ""
+                        focus.clearFocus()
                     }
                 }
                 Spacer(Modifier.height(8.dp))

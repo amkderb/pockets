@@ -436,7 +436,7 @@ sleep 2
 shot 08-more 1
 dump_ui 08-more
 check "more split row" "SPLIT BILL" "$OUT/08-more.xml"
-check "more categories row" "CATEGORIES & BUDGETS" "$OUT/08-more.xml"
+check "more categories row" "CATEGORIES &amp; BUDGETS" "$OUT/08-more.xml"
 check "more allowance row" "AUTOMATIC ALLOWANCE" "$OUT/08-more.xml"
 scroll_down
 sleep 1
@@ -453,7 +453,7 @@ tap_scroll "CATEGORIES & BUDGETS" 4 || true
 sleep 2
 shot 09-cats 1
 dump_ui 09-cats
-check "cats title" "CATEGORIES & BUDGETS" "$OUT/09-cats.xml"
+check "cats title" "CATEGORIES &amp; BUDGETS" "$OUT/09-cats.xml"
 check "cats new button" "+ NEW CATEGORY" "$OUT/09-cats.xml"
 check "cats food" "Food" "$OUT/09-cats.xml"
 check "cats income tag" "INCOME" "$OUT/09-cats.xml"
@@ -567,7 +567,7 @@ tap_text "OWE" exact || true
 sleep 2
 shot 16-owe-empty 1
 dump_ui 16-owe-empty
-check "owe title" "OWE & OWING" "$OUT/16-owe-empty.xml"
+check "owe title" "OWE &amp; OWING" "$OUT/16-owe-empty.xml"
 check "owe owed to me label" "OWED TO ME" "$OUT/16-owe-empty.xml"
 check "owe i owe label" "I OWE" "$OUT/16-owe-empty.xml"
 check "owe new debt button" "+ NEW DEBT" "$OUT/16-owe-empty.xml"
@@ -691,6 +691,8 @@ kb_off
 sleep 1
 tap_text "ADD" exact || true
 sleep 1
+kb_off
+sleep 1
 tap_text "Add person" exact || true
 sleep 1
 adb shell input text "Nour" || true
@@ -698,6 +700,8 @@ sleep 1
 kb_off
 sleep 1
 tap_text "ADD" exact || true
+sleep 1
+kb_off
 sleep 2
 shot 20-split-shares 1
 dump_ui 20-split-shares
@@ -732,7 +736,7 @@ sleep 1
 dump_ui 23-allowance-dialog
 check "allowance dialog title" "SET ALLOWANCE" "$OUT/23-allowance-dialog.xml"
 check "allowance amount field" "Allowance amount" "$OUT/23-allowance-dialog.xml"
-check "allowance day field" "Day of month (1-28)" "$OUT/23-allowance-dialog.xml"
+check "allowance day field" "DAY OF MONTH (1-28)" "$OUT/23-allowance-dialog.xml"
 tap_text "Allowance amount" exact || true
 sleep 1
 adb shell input text "200" || true
