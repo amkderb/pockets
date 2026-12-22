@@ -39,7 +39,12 @@ fun CatsScreen(app: App, onBack: () -> Unit) {
         SubHeader("CATEGORIES & BUDGETS", onBack)
         Column(Modifier.padding(horizontal = 14.dp)) {
             PButton("+ NEW CATEGORY", C.Gold, C.Ink, Modifier.fillMaxWidth()) { adding = true }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "TOTAL BUDGETS " + app.moneyAbs(app.totalBudget()) + " · SPENT " + app.moneyAbs(app.spentIn(mk)),
+                color = C.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
             for (c in app.st.cats) {
                 val spent = app.spentCat(c.id, mk)
                 Row(

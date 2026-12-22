@@ -249,6 +249,9 @@ scroll_top
 check_any "home donut title" "SPENDING BY CATEGORY" "$OUT/02-home-empty.xml" "$OUT/02-home-empty-b.xml" "$OUT/02-home-empty-c.xml"
 check_any "home donut empty" "No spending this month yet." "$OUT/02-home-empty.xml" "$OUT/02-home-empty-b.xml" "$OUT/02-home-empty-c.xml"
 check_any "home bars title" "LAST 6 MONTHS" "$OUT/02-home-empty.xml" "$OUT/02-home-empty-b.xml" "$OUT/02-home-empty-c.xml"
+check "home today line" "TODAY" "$OUT/02-home-empty.xml"
+check "home avg per day line" "AVG / DAY" "$OUT/02-home-empty.xml"
+check_any "home last month line" "Last month: EGP 0" "$OUT/02-home-empty.xml" "$OUT/02-home-empty-b.xml" "$OUT/02-home-empty-c.xml"
 
 # ---------- 3. add expenses and income ----------
 tap_text "+ EXPENSE" exact || true
@@ -369,6 +372,9 @@ check "money title" "TRANSACTIONS" "$OUT/06-money.xml"
 check "money search field" "Search notes or categories" "$OUT/06-money.xml"
 check "money all months chip" "ALL MONTHS" "$OUT/06-money.xml"
 check "money all cats chip" "ALL CATS" "$OUT/06-money.xml"
+check "money all types chip" "ALL TYPES" "$OUT/06-money.xml"
+check "money spent chip" "SPENT" "$OUT/06-money.xml"
+check "money income chip" "INCOME" "$OUT/06-money.xml"
 check "money shows lunch" "Lunch" "$OUT/06-money.xml"
 check "money shows gift" "Gift" "$OUT/06-money.xml"
 check "money gift amount" "+EGP 500" "$OUT/06-money.xml"
@@ -391,6 +397,22 @@ sleep 1
 dump_ui 06c-search-cleared
 check "money search cleared" "Gift" "$OUT/06c-search-cleared.xml"
 
+# amount search
+tap_text "Search notes or categories" exact || true
+sleep 1
+adb shell input text "150" || true
+sleep 1
+kb_off
+sleep 1
+dump_ui 06f-search-amount
+check "money amount search finds lunch" "Lunch" "$OUT/06f-search-amount.xml"
+check "money amount search summary" "1 shown" "$OUT/06f-search-amount.xml"
+absent "money amount search hides gift" 'text="Gift"' "$OUT/06f-search-amount.xml"
+clear_field "150" 4
+sleep 1
+kb_off
+sleep 1
+
 # category filter
 tap_text "Food" any || true
 sleep 1
@@ -399,6 +421,18 @@ check "money cat filter shows lunch" "Lunch" "$OUT/06d-cat-filter.xml"
 absent "money cat filter hides gift" 'text="Gift"' "$OUT/06d-cat-filter.xml"
 tap_text "ALL CATS" exact || true
 sleep 1
+
+# type filter
+tap_text "INCOME" exact || true
+sleep 1
+dump_ui 06g-type-income
+check "money type filter shows gift" "Gift" "$OUT/06g-type-income.xml"
+check "money type filter summary" "1 shown" "$OUT/06g-type-income.xml"
+absent "money type filter hides lunch" 'text="Lunch"' "$OUT/06g-type-income.xml"
+tap_text "ALL TYPES" exact || true
+sleep 1
+dump_ui 06h-type-all
+check "money type filter reset" "4 shown" "$OUT/06h-type-all.xml"
 
 # month filter chip exists for current month
 dump_ui 06e-month-chips
@@ -482,6 +516,8 @@ shot 10b-cats-budget 1
 dump_ui 10b-cats-budget
 check "food budget progress" "EGP 150 of EGP 100" "$OUT/10b-cats-budget.xml"
 check "food over budget tag" "OVER BUDGET" "$OUT/10b-cats-budget.xml"
+check "cats totals line" "TOTAL BUDGETS EGP 100" "$OUT/10b-cats-budget.xml"
+check "cats totals spent" "SPENT EGP 190" "$OUT/10b-cats-budget.xml"
 
 tap_text "+ NEW CATEGORY" exact || true
 sleep 1
@@ -584,6 +620,58 @@ sleep 2
 dump_ui 15d-goal-edited
 check "goal edited target" "EGP 200 of EGP 1,200" "$OUT/15d-goal-edited.xml"
 
+# withdraw from goal
+tap_text "ADD MONEY" exact || true
+sleep 1
+dump_ui 15e-goal-withdraw-open
+check "goal withdraw chip" "WITHDRAW" "$OUT/15e-goal-withdraw-open.xml"
+tap_text "WITHDRAW" exact || true
+sleep 1
+tap_text "Amount" exact || true
+sleep 1
+adb shell input text "50" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "CONFIRM WITHDRAW" exact || true
+sleep 2
+dump_ui 15f-goal-withdrawn
+check "goal withdrawn 150" "EGP 150 of EGP 1,200" "$OUT/15f-goal-withdrawn.xml"
+
+# over-withdraw blocked
+tap_text "ADD MONEY" exact || true
+sleep 1
+tap_text "WITHDRAW" exact || true
+sleep 1
+tap_text "Amount" exact || true
+sleep 1
+adb shell input text "999" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "CONFIRM WITHDRAW" exact || true
+sleep 1
+dump_ui 15g-goal-over-withdraw
+check "goal over-withdraw blocked" "Can't withdraw more than saved" "$OUT/15g-goal-over-withdraw.xml"
+tap_text "CANCEL" exact || true
+sleep 1
+
+# reach the goal
+tap_text "ADD MONEY" exact || true
+sleep 1
+tap_text "Amount" exact || true
+sleep 1
+adb shell input text "1050" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 15h-goal-reached
+check "goal reached badge" "GOAL REACHED" "$OUT/15h-goal-reached.xml"
+check "goal reached full" "EGP 1,200 of EGP 1,200" "$OUT/15h-goal-reached.xml"
+check "goal reached 100" "100%" "$OUT/15h-goal-reached.xml"
+
 # ---------- 7. owe / owing ----------
 tap_text "OWE" exact || true
 sleep 2
@@ -683,6 +771,7 @@ sleep 2
 dump_ui 18c-partial
 check "remaining 60" "EGP 60 left" "$OUT/18c-partial.xml"
 check "paid history 40" "Paid EGP 40" "$OUT/18c-partial.xml"
+check "person paid so far" "PAID SO FAR EGP 40" "$OUT/18c-partial.xml"
 tap_text "SETTLE UP" exact || true
 sleep 2
 dump_ui 18d-settled
@@ -850,7 +939,7 @@ sleep 1
 dump_ui 27b-settings-data
 check "settings data card" "DATA" "$OUT/27b-settings-data.xml"
 check "settings clear data button" "CLEAR ALL DATA" "$OUT/27b-settings-data.xml"
-check "settings version" "POCKETS v1.1" "$OUT/27b-settings-data.xml"
+check "settings version" "POCKETS v1.2" "$OUT/27b-settings-data.xml"
 tap_text "CLEAR ALL DATA" exact || true
 sleep 1
 dump_ui 28-clear-confirm
@@ -885,6 +974,28 @@ shot 32-home-restored 1
 dump_ui 32-home-restored
 check "restored balance 710" "EGP 710" "$OUT/32-home-restored.xml"
 check "restored spent 190" "EGP 190" "$OUT/32-home-restored.xml"
+
+# ---------- 13. duplicate transaction ----------
+tap_text "MONEY" exact || true
+sleep 2
+dump_ui 33-money-restored
+check "money restored count" "5 shown" "$OUT/33-money-restored.xml"
+tap_text "Monthly allowance" exact || true
+sleep 1
+dump_ui 34-edit-duplicate
+check "duplicate button" "DUPLICATE" "$OUT/34-edit-duplicate.xml"
+tap_text "DUPLICATE" exact || true
+sleep 2
+dump_ui 35-duplicated
+check "duplicate added" "6 shown" "$OUT/35-duplicated.xml"
+tap_text "Monthly allowance" exact || true
+sleep 1
+tap_text "DELETE" exact || true
+sleep 1
+tap_text "CONFIRM DELETE" exact || true
+sleep 2
+dump_ui 38-after-dup-delete
+check "duplicate removed" "5 shown" "$OUT/38-after-dup-delete.xml"
 
 # ---------- logs ----------
 adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true

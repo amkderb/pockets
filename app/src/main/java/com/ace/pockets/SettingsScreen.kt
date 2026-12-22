@@ -54,7 +54,7 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
                 PGhostButton("CLEAR ALL DATA", C.Danger, Modifier.fillMaxWidth()) { confirmClear = true }
             }
             Spacer(Modifier.height(14.dp))
-            Text("POCKETS v1.1", color = C.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("POCKETS v1.2", color = C.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(20.dp))
         }
     }

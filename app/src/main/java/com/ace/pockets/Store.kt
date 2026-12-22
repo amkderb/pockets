@@ -97,6 +97,17 @@ class App(ctx: Context) {
     fun incomeIn(key: String): Double = st.txns.filter { it.kind == "income" && it.date.startsWith(key) }.sumOf { it.amount }
     fun spentCat(catId: Long, key: String): Double = st.txns.filter { it.kind == "expense" && it.catId == catId && it.date.startsWith(key) }.sumOf { it.amount }
     fun totalBudget(): Double = st.cats.filter { !it.income && it.budget > 0.0 }.sumOf { it.budget }
+    fun spentToday(): Double = spentIn(today())
+    fun avgPerDay(): Double {
+        val day = Calendar.getInstance().get(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
+        return spentIn(monthOf(today())) / day
+    }
+    fun prevMonthKey(): String {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.MONTH, -1)
+        return String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+    }
+    fun lastMonthSpent(): Double = spentIn(prevMonthKey())
     fun spentThisWeek(): Double {
         val cal = Calendar.getInstance()
         while (cal.get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY) cal.add(Calendar.DAY_OF_MONTH, -1)
@@ -209,6 +220,13 @@ class App(ctx: Context) {
         val g = st.goals.firstOrNull { it.id == id } ?: return
         g.saved += amount
         bump()
+    }
+    fun withdrawGoalMoney(id: Long, amount: Double): Boolean {
+        val g = st.goals.firstOrNull { it.id == id } ?: return false
+        if (amount <= 0.0 || amount > g.saved + 0.0001) return false
+        g.saved = (g.saved - amount).coerceAtLeast(0.0)
+        bump()
+        return true
     }
     fun updateGoal(id: Long, name: String, target: Double, deadline: String) {
         val g = st.goals.firstOrNull { it.id == id } ?: return

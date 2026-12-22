@@ -49,6 +49,9 @@ fun GoalsScreen(app: App) {
                     Column(Modifier.weight(1f)) {
                         Text(g.name, color = C.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text(app.moneyAbs(g.saved) + " of " + app.moneyAbs(g.target), color = C.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        if (g.target > 0.0 && g.saved >= g.target) {
+                            Text("GOAL REACHED 🎉", color = C.Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                         if (g.deadline.isNotBlank()) {
                             val dl = daysUntil(g.deadline)
                             val tail = if (dl != null && dl >= 0) " · $dl days left" else ""

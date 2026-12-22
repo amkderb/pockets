@@ -94,6 +94,11 @@ fun TxDialog(app: App, existing: Txn?, kind0: String, onClose: () -> Unit) {
             }
             if (existing != null) {
                 Spacer(Modifier.height(8.dp))
+                PGhostButton("DUPLICATE", C.Mint, Modifier.fillMaxWidth()) {
+                    app.addTxn(existing.kind, existing.amount, existing.catId, existing.note, today())
+                    onClose()
+                }
+                Spacer(Modifier.height(8.dp))
                 PGhostButton("CANCEL", C.Text, Modifier.fillMaxWidth()) { onClose() }
             }
         }
@@ -246,6 +251,9 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
                     (if (d.note.isNotBlank()) d.note + " · " else "") + d.date + " · started " + app.moneyAbs(d.amount),
                     color = C.Muted, fontSize = 11.sp
                 )
+                if (d.paid > 0.004) {
+                    Text("PAID SO FAR " + app.moneyAbs(d.paid), color = C.Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
                 Spacer(Modifier.height(8.dp))
                 if (payFor == d.id) {
                     PField(payAmt, { payAmt = it }, "Payment amount", numeric = true)
@@ -350,21 +358,32 @@ fun GoalDialog(app: App, existing: Goal? = null, onClose: () -> Unit) {
 
 @Composable
 fun AddMoneyDialog(app: App, goal: Goal, onClose: () -> Unit) {
+    val rev = app.rev
     var amount by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf("add") }
     var err by remember { mutableStateOf("") }
     PDialog("ADD MONEY TO " + goal.name.uppercase(), onClose) {
         FieldLabel("AMOUNT")
         PField(amount, { amount = it }, "Amount", numeric = true)
+        FieldLabel("ACTION")
+        Row(Modifier.fillMaxWidth()) {
+            PChip("ADD", mode == "add") { mode = "add"; err = "" }
+            PChip("WITHDRAW", mode == "withdraw") { mode = "withdraw"; err = "" }
+        }
         if (err.isNotEmpty()) Text(err, color = C.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
-            PButton("SAVE", C.Emerald, C.Ink, Modifier.weight(1f)) {
+            PButton(if (mode == "add") "SAVE" else "CONFIRM WITHDRAW", C.Emerald, C.Ink, Modifier.weight(1f)) {
                 val a = parseAmt(amount)
                 if (a <= 0.0) {
                     err = "Enter an amount bigger than 0"
-                } else {
+                } else if (mode == "add") {
                     app.addGoalMoney(goal.id, a)
                     onClose()
+                } else if (app.withdrawGoalMoney(goal.id, a)) {
+                    onClose()
+                } else {
+                    err = "Can't withdraw more than saved"
                 }
             }
             Spacer(Modifier.width(8.dp))

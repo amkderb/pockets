@@ -37,14 +37,17 @@ fun MoneyScreen(app: App) {
     var q by remember { mutableStateOf("") }
     var fMonth by remember { mutableStateOf("") }
     var fCat by remember { mutableStateOf(-1L) }
+    var fKind by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Txn?>(null) }
     val mk = monthOf(today())
     val months = (listOf(mk) + app.st.txns.map { monthOf(it.date) }).distinct().sortedDescending()
     val catsUsed = app.st.cats.filter { c -> app.st.txns.any { it.catId == c.id } }
     val list = app.st.txns.filter { t ->
-        (fMonth.isEmpty() || monthOf(t.date) == fMonth) &&
+        (fKind.isEmpty() || t.kind == fKind) &&
+            (fMonth.isEmpty() || monthOf(t.date) == fMonth) &&
             (fCat < 0L || t.catId == fCat) &&
-            (q.isBlank() || t.note.contains(q, true) || app.catLabel(t.catId).contains(q, true))
+            (q.isBlank() || t.note.contains(q, true) || app.catLabel(t.catId).contains(q, true) ||
+                plainNum(t.amount).contains(q.trim(), true) || t.date.contains(q.trim(), true))
     }.sortedByDescending { it.date + String.format(Locale.US, "%06d", it.id) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
@@ -52,6 +55,12 @@ fun MoneyScreen(app: App) {
         Text("Tap one to edit or delete", color = C.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
         PField(q, { q = it }, "Search notes or categories")
+        SectionTitle("TYPE")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            PChip("ALL TYPES", fKind.isEmpty()) { fKind = "" }
+            PChip("SPENT", fKind == "expense") { fKind = "expense" }
+            PChip("INCOME", fKind == "income") { fKind = "income" }
+        }
         SectionTitle("MONTH")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             PChip("ALL MONTHS", fMonth.isEmpty()) { fMonth = "" }

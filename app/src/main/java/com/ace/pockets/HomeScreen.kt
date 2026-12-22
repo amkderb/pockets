@@ -66,6 +66,16 @@ fun HomeScreen(app: App, onOpenMore: () -> Unit) {
                 Text("THIS WEEK", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(app.moneyAbs(app.spentThisWeek()), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
+            Spacer(Modifier.height(3.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("TODAY", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(app.moneyAbs(app.spentToday()), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("AVG / DAY", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(app.moneyAbs(app.avgPerDay()), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
                 PButton("+ EXPENSE", C.Gold, C.Ink, Modifier.weight(1f)) { addKind = "expense" }
@@ -149,6 +159,7 @@ fun HomeScreen(app: App, onOpenMore: () -> Unit) {
             BarsChart(months.map { monthShort(it) }, vals)
             Spacer(Modifier.height(8.dp))
             Text("Total this month: " + app.moneyAbs(spent), color = C.Muted, fontSize = 12.sp)
+            Text("Last month: " + app.moneyAbs(app.lastMonthSpent()), color = C.Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(20.dp))
     }
