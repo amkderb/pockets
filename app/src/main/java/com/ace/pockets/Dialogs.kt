@@ -50,6 +50,18 @@ fun TxDialog(app: App, existing: Txn?, kind0: String, onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             for (c in cats) PChip("${c.emoji} ${c.name}", catId == c.id) { catId = c.id }
         }
+        val recents = if (existing == null) app.recentTxns(kind) else emptyList()
+        if (recents.isNotEmpty()) {
+            FieldLabel("RECENT")
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                for (r in recents) PChip(r.note, false) {
+                    amount = plainNum(r.amount)
+                    note = r.note
+                    if (app.cat(r.catId) != null) catId = r.catId
+                    err = ""
+                }
+            }
+        }
         FieldLabel("NOTE")
         PField(note, { note = it }, "Note")
         FieldLabel("DATE")
@@ -236,9 +248,9 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
     var err by remember { mutableStateOf("") }
     var confirmDel by remember { mutableStateOf(-1L) }
     var editDebt by remember { mutableStateOf(-1L) }
-    val debts = app.st.debts.filter { it.person.equals(person, true) }
+    val debts = app.st.debts.filter { it.person.equals(person, true) }.sortedByDescending { it.id }
     val active = debts.filter { app.remaining(it) > 0.004 }
-    val pays = app.st.pays.filter { it.person.equals(person, true) }
+    val pays = app.st.pays.filter { it.person.equals(person, true) }.sortedByDescending { it.id }
     PDialog(person.uppercase(), onClose) {
         if (active.isEmpty()) {
             Text("All settled up.", color = C.Mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -322,7 +334,15 @@ fun PersonDialog(app: App, person: String, onClose: () -> Unit) {
                 )
             }
             for (p in pays) {
-                Text("Paid " + app.moneyAbs(p.amount) + " · " + p.date, color = C.Mint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Paid " + app.moneyAbs(p.amount) + " · " + p.date, color = C.Mint, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "UNDO", color = C.Danger, fontWeight = FontWeight.Bold, fontSize = 10.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.Card2)
+                            .border(1.dp, C.Border, RoundedCornerShape(8.dp))
+                            .clickable { app.removePay(p.id) }.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -375,6 +395,13 @@ fun AddMoneyDialog(app: App, goal: Goal, onClose: () -> Unit) {
     PDialog("ADD MONEY TO " + goal.name.uppercase(), onClose) {
         FieldLabel("AMOUNT")
         PField(amount, { amount = it }, "Amount", numeric = true)
+        FieldLabel("QUICK")
+        Row(Modifier.fillMaxWidth()) {
+            for (v in listOf(50.0, 100.0, 200.0)) PChip(plainNum(v), amount == plainNum(v)) {
+                amount = plainNum(v)
+                err = ""
+            }
+        }
         FieldLabel("ACTION")
         Row(Modifier.fillMaxWidth()) {
             PChip("ADD", mode == "add") { mode = "add"; err = "" }

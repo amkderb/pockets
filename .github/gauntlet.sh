@@ -220,6 +220,19 @@ order_check() {
   fi
 }
 
+
+order_check_sub() {
+  local name="$1" first="$2" second="$3" file="$4"
+  local a b
+  a=$(grep -ob -- "$first" "$file" 2>/dev/null | head -1 | cut -d: -f1)
+  b=$(grep -ob -- "$second" "$file" 2>/dev/null | head -1 | cut -d: -f1)
+  if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then
+    echo "$name: YES" >> "$OUT/checks.txt"
+  else
+    echo "$name: NO" >> "$OUT/checks.txt"
+  fi
+}
+
 # ---------- 1. onboarding ----------
 launch
 shot 01-onboarding 2
@@ -983,7 +996,7 @@ sleep 1
 dump_ui 27b-settings-data
 check "settings data card" "DATA" "$OUT/27b-settings-data.xml"
 check "settings clear data button" "CLEAR ALL DATA" "$OUT/27b-settings-data.xml"
-check "settings version" "POCKETS v1.3" "$OUT/27b-settings-data.xml"
+check "settings version" "POCKETS v1.4" "$OUT/27b-settings-data.xml"
 tap_text "CLEAR ALL DATA" exact || true
 sleep 1
 dump_ui 28-clear-confirm
@@ -1105,6 +1118,222 @@ dump_ui 46-bill-deleted
 check "bill deleted empty" "No recurring bills yet" "$OUT/46-bill-deleted.xml"
 tap_text "← BACK" exact || true
 sleep 2
+
+
+# ---------- 15. v1.4 ----------
+TODAY=$(date +%Y-%m-%d)
+LMDATE=$(date -d "-1 month" +%Y-%m-15)
+PASTD=$(date -d "-5 days" +%Y-%m-%d)
+MSHOT=$(date +%b | tr 'a-z' 'A-Z')
+NMSHOT=$(date -d "+1 month" +%b | tr 'a-z' 'A-Z')
+
+tap_text "HOME" exact || true
+sleep 2
+dump_ui 50-home14
+check "home compare label" "VS LAST MONTH" "$OUT/50-home14.xml"
+check "home compare new" "NEW" "$OUT/50-home14.xml"
+scroll_down
+sleep 1
+dump_ui 50-home14b
+scroll_down
+sleep 1
+dump_ui 50-home14c
+scroll_top
+sleep 1
+check_any "home top category label" "TOP CATEGORY:" "$OUT/50-home14.xml" "$OUT/50-home14b.xml" "$OUT/50-home14c.xml"
+check_any "home top category food" "Food · EGP 200" "$OUT/50-home14.xml" "$OUT/50-home14b.xml" "$OUT/50-home14c.xml"
+
+# last month expense -> compare percent
+tap_text "+ EXPENSE" exact || true
+sleep 1
+tap_text "Amount" exact || true
+sleep 1
+adb shell input text "100" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "Note" exact || true
+sleep 1
+adb shell input text "OldRent" || true
+sleep 1
+kb_off
+sleep 1
+clear_field "$TODAY" 12
+sleep 1
+adb shell input text "$LMDATE" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 50b-home-compare
+check "home compare percent" "+140%" "$OUT/50b-home-compare.xml"
+scroll_down
+sleep 1
+dump_ui 50b-home-compare-b
+scroll_down
+sleep 1
+dump_ui 50b-home-compare-c
+scroll_top
+sleep 1
+check_any "home last month now 100" "Last month: EGP 100" "$OUT/50b-home-compare.xml" "$OUT/50b-home-compare-b.xml" "$OUT/50b-home-compare-c.xml"
+
+# recent quick-fill chips
+tap_text "+ EXPENSE" exact || true
+sleep 1
+dump_ui 50c-recent
+check "recent chips label" "RECENT" "$OUT/50c-recent.xml"
+check "recent chip lunch" "Lunch" "$OUT/50c-recent.xml"
+tap_text "Skins" exact || true
+sleep 1
+dump_ui 50d-recent-filled
+check "recent chip fills amount" "40" "$OUT/50d-recent-filled.xml"
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 50e-recent-saved
+check "recent chip saved balance" "EGP 520" "$OUT/50e-recent-saved.xml"
+
+# goals quick chips + deadline passed
+tap_text "GOALS" exact || true
+sleep 2
+tap_text "ADD MONEY" exact || true
+sleep 1
+dump_ui 51-addmoney-quick
+check "add money quick chips" "QUICK" "$OUT/51-addmoney-quick.xml"
+tap_text "100" exact || true
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 51b-goal-quick
+check "goal quick chip adds" "EGP 1,300 of EGP 1,200" "$OUT/51b-goal-quick.xml"
+tap_text "+ NEW GOAL" exact || true
+sleep 1
+tap_text "Goal name" exact || true
+sleep 1
+adb shell input text "Exam" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "Target amount" exact || true
+sleep 1
+adb shell input text "100" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "Deadline YYYY-MM-DD" exact || true
+sleep 1
+adb shell input text "$PASTD" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 51c-goal-past
+check "goal added exam" "Exam" "$OUT/51c-goal-past.xml"
+check "goal deadline passed" "DEADLINE PASSED" "$OUT/51c-goal-past.xml"
+
+# owe undo payment + newest first
+tap_text "OWE" exact || true
+sleep 2
+tap_text "Omar" exact || true
+sleep 1
+tap_text "ADD PAYMENT" exact || true
+sleep 1
+tap_text "Payment amount" exact || true
+sleep 1
+adb shell input text "20" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE PAYMENT" exact || true
+sleep 2
+dump_ui 52-owe-pay1
+check "owe pay 20 remaining" "EGP 35 left" "$OUT/52-owe-pay1.xml"
+check "undo payment button" "UNDO" "$OUT/52-owe-pay1.xml"
+tap_text "ADD PAYMENT" exact || true
+sleep 1
+tap_text "Payment amount" exact || true
+sleep 1
+adb shell input text "15" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE PAYMENT" exact || true
+sleep 2
+dump_ui 52b-owe-pay2
+check "second pay remaining" "EGP 20 left" "$OUT/52b-owe-pay2.xml"
+order_check_sub "pay history newest first" "Paid EGP 15" "Paid EGP 20" "$OUT/52b-owe-pay2.xml"
+tap_text "UNDO" exact || true
+sleep 2
+dump_ui 52c-owe-undo1
+check "undo removes newest pay" "EGP 35 left" "$OUT/52c-owe-undo1.xml"
+absent "undo newest pay gone" "Paid EGP 15" "$OUT/52c-owe-undo1.xml"
+check "older pay remains" "Paid EGP 20" "$OUT/52c-owe-undo1.xml"
+tap_text "UNDO" exact || true
+sleep 2
+dump_ui 52d-owe-undo2
+check "undo restores full debt" "EGP 55 left" "$OUT/52d-owe-undo2.xml"
+absent "undo all pays gone" "Paid EGP" "$OUT/52d-owe-undo2.xml"
+tap_text "CLOSE" exact || true
+sleep 1
+
+# bills post now + next label
+tap_text "MORE" exact || true
+sleep 2
+tap_scroll "RECURRING BILLS" 4 || true
+sleep 2
+tap_text "+ NEW BILL" exact || true
+sleep 1
+tap_text "Bill name" exact || true
+sleep 1
+adb shell input text "Net" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "Amount" exact || true
+sleep 1
+adb shell input text "120" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "Day of month (1-28)" exact || true
+sleep 1
+adb shell input text "28" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "SAVE" exact || true
+sleep 2
+dump_ui 53-bill-next
+check "bill next label" "next $MSHOT 28" "$OUT/53-bill-next.xml"
+check "bill post now button" "POST NOW" "$OUT/53-bill-next.xml"
+tap_text "POST NOW" exact || true
+sleep 2
+tap_text "← BACK" exact || true
+sleep 2
+tap_text "MONEY" exact || true
+sleep 2
+dump_ui 54-money-net
+check "bill post now adds txn" "Net" "$OUT/54-money-net.xml"
+check "bill post now amount" "-EGP 120" "$OUT/54-money-net.xml"
+tap_text "MORE" exact || true
+sleep 2
+tap_scroll "RECURRING BILLS" 4 || true
+sleep 2
+dump_ui 54b-bill-posted-next
+check "bill next after post" "next $NMSHOT 28" "$OUT/54b-bill-posted-next.xml"
+tap_text "DELETE" exact || true
+sleep 1
+tap_text "CONFIRM DELETE" exact || true
+sleep 2
+tap_text "← BACK" exact || true
+sleep 2
+tap_scroll "SETTINGS" 4 || true
+sleep 2
+scroll_down
+sleep 1
+dump_ui 55-settings14
+check "settings version 1.4" "POCKETS v1.4" "$OUT/55-settings14.xml"
 
 # ---------- logs ----------
 adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true

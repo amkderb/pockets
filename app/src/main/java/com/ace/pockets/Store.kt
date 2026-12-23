@@ -111,6 +111,36 @@ class App(ctx: Context) {
         return String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
     }
     fun lastMonthSpent(): Double = spentIn(prevMonthKey())
+    fun monthCompare(): Int? {
+        val last = lastMonthSpent()
+        if (last <= 0.0) return null
+        val cur = spentIn(monthOf(today()))
+        return Math.round((cur - last) / last * 100.0).toInt()
+    }
+    fun topCategory(key: String): Pair<Cat, Double>? {
+        var best: Cat? = null
+        var bestAmt = 0.0
+        for (c in st.cats) {
+            if (c.income) continue
+            val v = spentCat(c.id, key)
+            if (v > bestAmt) { bestAmt = v; best = c }
+        }
+        val b = best ?: return null
+        return b to bestAmt
+    }
+    fun recentTxns(kind: String, limit: Int = 4): List<Txn> {
+        val out = ArrayList<Txn>()
+        val seen = HashSet<String>()
+        for (t in st.txns.sortedByDescending { it.id }) {
+            if (t.kind != kind) continue
+            val n = t.note.trim()
+            if (n.isEmpty() || seen.contains(n.lowercase())) continue
+            seen.add(n.lowercase())
+            out.add(t)
+            if (out.size >= limit) break
+        }
+        return out
+    }
     fun daysLeftInMonth(): Int {
         val cal = Calendar.getInstance()
         val last = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -212,6 +242,13 @@ class App(ctx: Context) {
         st.pays.add(Pay(st.nextId++, d.id, d.person, p, today()))
         bump()
     }
+    fun removePay(payId: Long) {
+        val p = st.pays.firstOrNull { it.id == payId } ?: return
+        val d = st.debts.firstOrNull { it.id == p.debtId }
+        if (d != null) d.paid = (d.paid - p.amount).coerceAtLeast(0.0)
+        st.pays.removeAll { it.id == payId }
+        bump()
+    }
     fun deleteDebt(debtId: Long) {
         st.debts.removeAll { it.id == debtId }
         st.pays.removeAll { it.debtId == debtId }
@@ -293,6 +330,23 @@ class App(ctx: Context) {
         b.enabled = on
         if (on) processRecurringBills()
         bump()
+    }
+    fun postBillNow(id: Long): Boolean {
+        val b = st.bills.firstOrNull { it.id == id } ?: return false
+        if (b.amount <= 0.0) return false
+        val catId = if (cat(b.catId) == null) (st.cats.firstOrNull()?.id ?: -1L) else b.catId
+        st.txns.add(Txn(st.nextId++, if (b.kind == "income") "income" else "expense", b.amount, catId, b.name, today()))
+        b.lastMonth = monthOf(today())
+        bump()
+        return true
+    }
+    fun billNextLabel(b: Bill): String {
+        val cal = Calendar.getInstance()
+        val mk = String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+        val names = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+        var m = cal.get(Calendar.MONTH)
+        if (b.lastMonth == mk || cal.get(Calendar.DAY_OF_MONTH) > b.day) m = (m + 1) % 12
+        return names[m] + " " + b.day
     }
     fun processRecurringBills() {
         if (!st.onboarded || st.bills.isEmpty()) return

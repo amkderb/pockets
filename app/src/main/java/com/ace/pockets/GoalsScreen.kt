@@ -54,8 +54,13 @@ fun GoalsScreen(app: App) {
                         }
                         if (g.deadline.isNotBlank()) {
                             val dl = daysUntil(g.deadline)
-                            val tail = if (dl != null && dl >= 0) " · $dl days left" else ""
-                            Text("By " + g.deadline + tail, color = C.Muted, fontSize = 11.sp)
+                            val tail = when {
+                                dl == null -> ""
+                                dl > 0 -> " · $dl days left"
+                                dl == 0L -> " · due today"
+                                else -> " · DEADLINE PASSED"
+                            }
+                            Text("By " + g.deadline + tail, color = if (dl != null && dl < 0) C.Danger else C.Muted, fontSize = 11.sp)
                         }
                         val pace = app.goalPerMonth(g)
                         if (pace != null) {

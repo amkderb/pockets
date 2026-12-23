@@ -76,6 +76,16 @@ fun HomeScreen(app: App, onOpenMore: () -> Unit) {
                 Text("AVG / DAY", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(app.moneyAbs(app.avgPerDay()), color = C.Text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
+            val cmp = app.monthCompare()
+            Spacer(Modifier.height(3.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("VS LAST MONTH", color = C.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(
+                    if (cmp == null) "NEW" else if (cmp > 0) "+$cmp%" else "$cmp%",
+                    color = when { cmp == null -> C.Muted; cmp > 0 -> C.Danger; cmp < 0 -> C.Mint; else -> C.Text },
+                    fontWeight = FontWeight.Bold, fontSize = 13.sp
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
                 PButton("+ EXPENSE", C.Gold, C.Ink, Modifier.weight(1f)) { addKind = "expense" }
@@ -131,6 +141,10 @@ fun HomeScreen(app: App, onOpenMore: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         SectionTitle("SPENDING BY CATEGORY", monthTitle(mk))
         PCard {
+            val top = app.topCategory(mk)
+            if (top != null) {
+                Text("TOP CATEGORY: " + top.first.emoji + " " + top.first.name + " · " + app.moneyAbs(top.second), color = C.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
+            }
             val spentList = app.st.cats.filter { !it.income }
                 .map { c -> Triple(c, C.hex(c.color), app.spentCat(c.id, mk)) }
                 .filter { it.third > 0.0 }

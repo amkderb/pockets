@@ -54,7 +54,7 @@ fun RecurringScreen(app: App, onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(b.name, color = C.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Text(
-                                (if (b.kind == "income") "+" else "-") + app.moneyAbs(b.amount) + " · day " + b.day + " · " + app.catLabel(b.catId),
+                                (if (b.kind == "income") "+" else "-") + app.moneyAbs(b.amount) + " · day " + b.day + " · " + app.catLabel(b.catId) + " · next " + app.billNextLabel(b),
                                 color = C.Muted, fontSize = 12.sp
                             )
                         }
@@ -81,7 +81,11 @@ fun RecurringScreen(app: App, onBack: () -> Unit) {
                             PGhostButton("CANCEL", C.Text, Modifier.weight(1f)) { confirmDel = -1L }
                         }
                     } else {
-                        PGhostButton("DELETE", C.Danger, Modifier.fillMaxWidth()) { confirmDel = b.id }
+                        Row(Modifier.fillMaxWidth()) {
+                            PGhostButton("POST NOW", C.Mint, Modifier.weight(1f)) { app.postBillNow(b.id) }
+                            Spacer(Modifier.width(8.dp))
+                            PGhostButton("DELETE", C.Danger, Modifier.weight(1f)) { confirmDel = b.id }
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
